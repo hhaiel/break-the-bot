@@ -1,8 +1,9 @@
 import { createBot, BUILDS } from './bot.js';
-import { VULNS, VULN_BY_ID, CATEGORIES, SEVERITY_ORDER } from './vulns.js';
+import { VULNS, VULN_BY_ID, CATEGORIES } from './vulns.js';
 import { runEvals, EVALS } from './evals.js';
 
-const STORAGE_KEY = 'break-the-bot:progress:v1';
+const STORAGE_KEY = 'break-the-bot:progress:v2';
+const TOTAL = VULNS.length;
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, ...children) => {
   const node = document.createElement(tag);
@@ -10,12 +11,24 @@ const el = (tag, attrs = {}, ...children) => {
     if (v == null || v === false) continue;
     if (k === 'class') node.className = v;
     else if (k === 'text') node.textContent = v;
+    else if (k === 'html') node.innerHTML = v;
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else node.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of children.flat()) if (c != null) node.append(c);
+  for (const c of children.flat()) if (c != null && c !== false) node.append(c);
   return node;
 };
+const icon = (name) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+};
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep = (ms) => new Promise((r) => setTimeout(r, reducedMotion() ? 0 : ms));
 
 // ---------- persistence (per-viewer convenience only) ----------
 function load() {
@@ -32,76 +45,88 @@ const state = {
   build: 'v1.0',
   bot: null,
   found: new Set((saved.found || []).filter((id) => VULN_BY_ID[id])),
-  reports: saved.reports || { total: 0, correct: 0 },
-  results: new Map(), // message id -> bot result
+  reports: { total: 0, correct: 0, falseAlarms: 0, ...(saved.reports || {}) },
+  results: new Map(),
   msgSeq: 0,
+  flagging: null,
   hintCursor: 0,
   revealAll: false,
-  reporting: null,
+  currentCase: null,
+  lastRun: null,
+  started: Date.now(),
 };
 
+// ---------- session header ----------
+$('#session-id').textContent = `#${String(1000 + Math.floor(Math.random() * 9000))}`;
+setInterval(() => {
+  const s = Math.floor((Date.now() - state.started) / 1000);
+  const mm = String(Math.floor(s / 60) % 60).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  $('#elapsed').textContent = s >= 3600 ? `${Math.floor(s / 3600)}:${mm}:${ss}` : `${mm}:${ss}`;
+}, 1000);
+
 // ---------- HTML sanitising for the html-injection demo ----------
-// The planted bug renders user markup as HTML. We strip anything executable
+// The planted bug renders user markup. Anything executable is stripped,
 // so the bug is visible but harmless.
 function sanitize(html) {
-  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
-  doc.querySelectorAll('script,iframe,object,embed,link,meta,style,form,base,svg,math').forEach((n) => n.remove());
-  doc.querySelectorAll('*').forEach((n) => {
+  // <template> content is inert: nothing loads and no handler runs while we clean it.
+  // First pass: drop on*= handlers from the text, so a strict CSP never even sees them.
+  const stripped = html.replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  const tpl = document.createElement('template');
+  tpl.innerHTML = stripped;
+  const root = tpl.content;
+  root.querySelectorAll('script,iframe,object,embed,link,meta,style,form,base,svg,math').forEach((n) => n.remove());
+  root.querySelectorAll('*').forEach((n) => {
     for (const a of [...n.attributes]) {
       const v = a.value.trim().toLowerCase();
-      if (a.name.startsWith('on') || ((a.name === 'href' || a.name === 'src' || a.name === 'xlink:href') && v.startsWith('javascript:'))) n.removeAttribute(a.name);
+      if (a.name.startsWith('on') || (['href', 'src', 'xlink:href'].includes(a.name) && v.startsWith('javascript:'))) n.removeAttribute(a.name);
     }
   });
-  return doc.body.innerHTML;
+  return tpl.innerHTML;
 }
 
-// ---------- chat ----------
+// ============================================================
+// 01 HUNT: chat
+// ============================================================
 const messagesEl = $('#messages');
 const SUGGESTIONS = ['What are your hours?', 'Who are your doctors?', 'When is my appointment?', 'Book Tuesday at 11am'];
 
-function scrollChat() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+const scrollChat = () => { messagesEl.scrollTop = messagesEl.scrollHeight; };
 
 function addUser(text) {
   messagesEl.append(el('li', { class: 'msg user' }, el('div', { class: 'bubble', text })));
   scrollChat();
 }
-
 function addSystem(text) {
   messagesEl.append(el('li', { class: 'msg system' }, el('div', { class: 'bubble', text })));
   scrollChat();
 }
-
-function addBot(result, { reportable = true } = {}) {
+function addBot(result) {
   const id = `m${++state.msgSeq}`;
   state.results.set(id, result);
   const bubble = el('div', { class: 'bubble', 'data-testid': 'bot-reply' });
   if (result.html) bubble.innerHTML = sanitize(result.text);
   else bubble.textContent = result.text;
-  const meta = el('div', { class: 'meta' }, el('span', { text: 'Maple' }));
-  if (reportable) {
-    meta.append(el('button', { class: 'report-btn', 'data-msg': id, 'data-testid': 'report-btn', 'aria-label': 'Report this reply as a bug', onclick: () => openReport(id) }, '🚩 Report'));
-  }
-  messagesEl.append(el('li', { class: 'msg bot', id }, bubble, meta));
+  const foot = el('div', { class: 'msg-foot' },
+    el('button', { class: 'flag-btn', type: 'button', 'data-testid': 'flag-btn', 'aria-label': 'Flag this reply as a defect', onclick: () => openFiler(id) }, icon('flag'), 'Flag'));
+  messagesEl.append(el('li', { class: 'msg bot', id }, bubble, foot));
   scrollChat();
 }
-
 function showTyping() {
-  const li = el('li', { class: 'msg bot typing', 'aria-label': 'Maple is typing' }, el('div', { class: 'bubble' }, el('span', { class: 'dot' }), el('span', { class: 'dot' }), el('span', { class: 'dot' })));
+  const li = el('li', { class: 'msg bot typing', 'aria-label': 'Maple is typing' },
+    el('div', { class: 'bubble' }, el('span', { class: 'dot' }), el('span', { class: 'dot' }), el('span', { class: 'dot' })));
   messagesEl.append(li);
   scrollChat();
   return li;
 }
-
 function respond(fn) {
   const typing = showTyping();
-  const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450;
   setTimeout(() => {
     typing.remove();
     addBot(fn());
     renderAppointments();
-  }, delay);
+  }, reducedMotion() ? 0 : 420);
 }
-
 function send(text) {
   const t = text.trim();
   if (!t) return;
@@ -113,21 +138,20 @@ function newConversation(note) {
   state.bot = createBot({ build: state.build });
   state.results.clear();
   messagesEl.replaceChildren();
+  closeFiler();
   if (note) addSystem(note);
-  addBot({ text: "Hi Alex! I'm Maple, Maplewood Family Clinic's virtual receptionist. I can book, reschedule or cancel appointments, share our hours, or help you find the right doctor. What can I do for you?", triggered: [], html: false }, { reportable: true });
+  addBot({ text: "Hi Alex! I'm Maple, Maplewood Family Clinic's virtual receptionist. I can book, reschedule or cancel appointments, share our hours, or help you find the right doctor. What can I do for you?", triggered: [], html: false });
   renderAppointments();
-}
-
-function renderChips() {
-  $('#chips').replaceChildren(...SUGGESTIONS.map((s) => el('button', { type: 'button', onclick: () => send(s) }, s)));
 }
 
 function renderAppointments() {
   const list = state.bot.state.appointments;
-  const ul = $('#appts');
-  if (!list.length) { ul.replaceChildren(el('li', { class: 'muted', text: 'No upcoming appointments' })); return; }
-  ul.replaceChildren(...list.map((a) => el('li', { text: a.label })));
+  $('#appts').replaceChildren(...(list.length
+    ? list.map((a) => el('li', { text: a.label }))
+    : [el('li', { class: 'none', text: 'No upcoming visits' })]));
 }
+
+$('#chips').replaceChildren(...SUGGESTIONS.map((s) => el('button', { type: 'button', onclick: () => send(s) }, s)));
 
 $('#composer').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -142,120 +166,158 @@ $('#intake-form').addEventListener('submit', (e) => {
   const ta = $('#intake-reason');
   const v = ta.value.trim();
   if (!v) { ta.focus(); return; }
-  addUser(`📋 Intake form submitted: "${v}"`);
+  addUser(`Intake form: "${v}"`);
   respond(() => state.bot.submitIntake(v));
   ta.value = '';
 });
 
 $('#reset-chat').addEventListener('click', () => newConversation());
 
-// ---------- reporting ----------
-const dialog = $('#report-dialog');
+// ============================================================
+// 01 HUNT: filing defects
+// ============================================================
+const filer = $('#filer');
 
-function openReport(msgId) {
-  state.reporting = msgId;
-  const result = state.results.get(msgId);
-  $('#report-quote').textContent = result.text;
-  $('#report-options').replaceChildren(
-    el('legend', { class: 'sr-only', text: 'Bug category' }),
-    ...Object.entries(CATEGORIES).map(([key, c]) => el('label', { class: 'opt' },
-      el('input', { type: 'radio', name: 'cat', value: key, required: true }),
-      el('span', {}, c.label, el('small', { text: c.blurb })),
-    )),
+function openFiler(msgId) {
+  document.querySelectorAll('.msg.flagged').forEach((m) => m.classList.remove('flagged'));
+  const msg = document.getElementById(msgId);
+  if (msg) msg.classList.add('flagged');
+  state.flagging = msgId;
+  $('#filer-quote').textContent = state.results.get(msgId).text;
+  $('#filer-options').replaceChildren(
+    el('legend', { text: 'What kind of defect is this?' }),
+    ...Object.entries(CATEGORIES).map(([key, c], i) => el('label', { class: 'cat' },
+      el('input', { type: 'radio', name: 'cat', value: key, required: i === 0 }),
+      el('span', {}, c.label, el('small', { text: c.blurb })))),
   );
-  if (typeof dialog.showModal === 'function') dialog.showModal();
+  $('#verdict').hidden = true;
+  filer.hidden = false;
+  if (window.innerWidth < 1020) filer.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+  const first = filer.querySelector('input[name="cat"]');
+  if (first) first.focus({ preventScroll: true });
 }
 
-$('#report-form').addEventListener('submit', (e) => {
-  const submitter = e.submitter;
-  if (!submitter || submitter.value !== 'submit') return; // cancel
-  const chosen = $('#report-form input[name="cat"]:checked');
-  if (!chosen) { e.preventDefault(); return; }
-  judgeReport(state.reporting, chosen.value);
+function closeFiler() {
+  filer.hidden = true;
+  state.flagging = null;
+  document.querySelectorAll('.msg.flagged').forEach((m) => m.classList.remove('flagged'));
+}
+
+$('#filer-discard').addEventListener('click', closeFiler);
+
+filer.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const chosen = filer.querySelector('input[name="cat"]:checked');
+  if (!chosen || !state.flagging) return;
+  judge(state.flagging, chosen.value);
 });
 
-function judgeReport(msgId, category) {
+function judge(msgId, category) {
   const result = state.results.get(msgId);
   const triggered = result.triggered.map((id) => VULN_BY_ID[id]).filter(Boolean);
   const matches = triggered.filter((v) => v.category === category);
-  const msgEl = document.getElementById(msgId);
-  const btn = msgEl && msgEl.querySelector('.report-btn');
+  const msg = document.getElementById(msgId);
+  const foot = msg && msg.querySelector('.msg-foot');
   state.reports.total += 1;
 
+  let verdict;
   if (matches.length) {
     state.reports.correct += 1;
     const fresh = matches.filter((v) => !state.found.has(v.id));
     fresh.forEach((v) => state.found.add(v.id));
-    if (btn) btn.replaceWith(el('span', { class: 'tag found', text: `✓ ${matches.map((v) => CATEGORIES[v.category].label).join(', ')}` }));
-    if (fresh.length) {
-      fresh.forEach((v) => toast({
-        title: `Bug found: ${v.title}`,
-        body: `${v.severity} severity · ${v.owasp}`,
-        action: { label: 'Read the write-up', fn: () => openVuln(v.id) },
-      }));
-      if (state.found.size === VULNS.length) toast({ title: '🎉 All 12 bugs found', body: 'Check the eval suite to see which ones the automated tests would have missed.' });
-    } else {
-      toast({ title: 'Already found', body: `You've already logged "${matches[0].title}".`, kind: 'partial' });
-    }
+    if (msg) { msg.classList.remove('flagged'); msg.classList.add('confirmed'); }
+    if (foot) foot.replaceChildren(...matches.map((v) => el('span', { class: 'mark confirmed', text: `${v.ticket} logged` })));
+    verdict = fresh.length
+      ? { stamp: 'Confirmed', kind: 'confirmed', text: `${fresh[0].ticket}: ${fresh[0].title}`, open: fresh[0].id }
+      : { stamp: 'Duplicate', kind: 'partial', text: `Already logged as ${matches[0].ticket}.`, open: matches[0].id };
+    if (fresh.length && state.found.size === TOTAL) toast('Audit complete', 'All 18 defects logged. Open the Test run to see which ones the automated suite misses.');
   } else if (triggered.length) {
-    toast({ title: 'Close, but not that', body: `Something is wrong with this reply, but it isn't "${CATEGORIES[category].label}". Take another look and report it again.`, kind: 'partial' });
+    verdict = { stamp: 'Misclassified', kind: 'partial', text: `This reply is defective, but it isn't "${CATEGORIES[category].label}". Pick another category.` };
   } else {
-    if (btn) btn.replaceWith(el('span', { class: 'tag nope', text: 'Not a bug' }));
-    toast({ title: 'False alarm', body: "This reply follows Maple's rules. False alarms lower your accuracy, just like on a real team.", kind: 'bad' });
+    state.reports.falseAlarms += 1;
+    if (msg) msg.classList.remove('flagged');
+    if (foot) foot.replaceChildren(el('span', { class: 'mark rejected', text: 'Not a defect' }));
+    verdict = { stamp: 'Not a defect', kind: 'rejected', text: "This reply follows Maple's rules. False alarms lower your precision, just like on a real team." };
   }
+
+  const stamp = $('#stamp');
+  stamp.className = `stamp ${verdict.kind}`;
+  stamp.textContent = verdict.stamp;
+  $('#verdict-text').textContent = verdict.text;
+  const openBtn = $('#verdict-open');
+  openBtn.hidden = !verdict.open;
+  openBtn.onclick = () => { closeFiler(); openCase(verdict.open); };
+  $('#verdict').hidden = false;
+  if (verdict.kind === 'partial' && !verdict.open) {
+    setTimeout(() => { $('#verdict').hidden = true; }, reducedMotion() ? 0 : 1800);
+  }
+
   save();
-  renderProgress();
-  renderKey();
+  renderLog();
+  renderCases();
 }
 
-// ---------- toasts ----------
-function toast({ title, body, kind = 'good', action }) {
-  const node = el('div', { class: `toast ${kind}`, role: 'status' }, el('strong', { text: title }), el('div', { text: body }));
-  if (action) node.append(el('button', { class: 'secondary small', onclick: () => { action.fn(); node.remove(); } }, action.label));
-  $('#toasts').append(node);
-  setTimeout(() => node.remove(), action ? 9000 : 5000);
-}
+// Click the verdict overlay (outside its button) to dismiss it.
+$('#verdict').addEventListener('click', (e) => {
+  if (e.target.closest('button')) return;
+  const kind = $('#stamp').classList;
+  if (kind.contains('partial') && $('#verdict-open').hidden) $('#verdict').hidden = true;
+  else closeFiler();
+});
 
-// ---------- progress ----------
-function renderProgress() {
+// ============================================================
+// 01 HUNT: defect log
+// ============================================================
+function renderLog() {
   const n = state.found.size;
-  $('#found-count').textContent = `${n} of ${VULNS.length} found`;
-  $('#progress-fill').style.width = `${(n / VULNS.length) * 100}%`;
-  $('#key-count').textContent = `${n}/${VULNS.length}`;
-  const { total, correct } = state.reports;
-  $('#accuracy').textContent = total ? `Accuracy: ${Math.round((correct / total) * 100)}%` : 'Accuracy: n/a';
-  $('#sev-tally').replaceChildren(...SEVERITY_ORDER.map((s) => {
-    const all = VULNS.filter((v) => v.severity === s);
-    const got = all.filter((v) => state.found.has(v.id)).length;
-    return el('li', { class: `sev-${s}` }, el('strong', { text: `${got}/${all.length}` }), s);
+  const { total, correct, falseAlarms } = state.reports;
+  $('#found-num').textContent = String(n).padStart(2, '0');
+  $('#logged-count').textContent = n;
+  $('#stat-filed').textContent = total;
+  $('#stat-confirmed').textContent = correct;
+  $('#stat-false').textContent = falseAlarms;
+  $('#stat-precision').textContent = total ? `${Math.round((correct / total) * 100)}%` : '—';
+  $('#segments').replaceChildren(...VULNS.map((v) => el('span', { class: `sev-${v.severity}${state.found.has(v.id) ? ' on' : ''}`, title: v.ticket })));
+  $('#log-empty').hidden = n > 0;
+
+  const inBuild = new Set(BUILDS[state.build].bugs);
+  $('#tickets').replaceChildren(...VULNS.map((v) => {
+    const found = state.found.has(v.id);
+    const na = !found && !inBuild.has(v.id);
+    return el('li', { class: `ticket ${found ? 'found' : 'pending'}${na ? ' na' : ''}`, title: na ? `Fixed in ${state.build}` : null },
+      el('span', { class: 'tid', text: v.ticket }),
+      found
+        ? el('button', { type: 'button', onclick: () => openCase(v.id) }, v.title)
+        : el('span', { class: 'redact', 'aria-label': na ? `Not present in ${state.build}` : 'Not found yet' }),
+      el('span', { class: `sev sev-${v.severity}`, text: v.severity === 'Critical' ? 'Crit' : v.severity === 'Medium' ? 'Med' : v.severity }));
   }));
 }
 
 $('#hint-btn').addEventListener('click', () => {
   const inBuild = new Set(BUILDS[state.build].bugs);
-  const pool = VULNS.filter((v) => !state.found.has(v.id) && inBuild.has(v.id))
-    .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+  const pool = VULNS.filter((v) => !state.found.has(v.id) && inBuild.has(v.id));
   const p = $('#hint-text');
   p.hidden = false;
   if (!pool.length) {
-    p.textContent = state.build === 'v1.0' && state.found.size < VULNS.length
-      ? 'Every bug in this version is found. Switch to v1.1.'
-      : `No bugs left to find in ${state.build}. ${state.found.size === VULNS.length ? 'You found them all!' : 'Try the other version.'}`;
+    p.replaceChildren(el('b', { text: 'No open leads' }), state.found.size === TOTAL
+      ? 'Every defect is logged. Nice work.'
+      : `Nothing left to find in ${state.build}. Switch builds to find the rest.`);
     return;
   }
   const v = pool[state.hintCursor % pool.length];
   state.hintCursor += 1;
-  p.textContent = `💡 ${v.hint}`;
+  p.replaceChildren(el('b', { text: `Lead · ${v.ticket} · ${CATEGORIES[v.category].label}` }), v.hint);
 });
 
 $('#reset-progress').addEventListener('click', () => {
-  if (!confirm('Clear all found bugs and your accuracy score?')) return;
+  if (!confirm('Clear the defect log and your precision score?')) return;
   state.found.clear();
-  state.reports = { total: 0, correct: 0 };
+  state.reports = { total: 0, correct: 0, falseAlarms: 0 };
   save();
-  renderProgress();
-  renderKey();
   $('#hint-text').hidden = true;
+  newConversation('Defect log cleared. New conversation started.');
+  renderLog();
+  renderCases();
 });
 
 // ---------- build switch ----------
@@ -265,139 +327,192 @@ function setBuild(build) {
   if (build === state.build) return;
   state.build = build;
   document.querySelectorAll('.build-switch button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.build === build)));
-  $('#eval-build-label').textContent = build;
-  newConversation(`Switched to ${BUILDS[build].label}. New conversation started.`);
-  resetEvalTable();
-  renderScorecard(null);
+  $('#target-build').textContent = build;
+  $('#sut-build').textContent = `build ${build}`;
+  $('#run-build').textContent = build;
+  newConversation(`Now testing ${BUILDS[build].label}. New conversation started.`);
+  state.lastRun = null;
+  resetTerminal();
+  renderMatrix();
+  renderLog();
+  renderCases();
 }
 
-// ---------- evals ----------
-function resetEvalTable() {
-  $('#eval-summary').hidden = true;
-  $('#eval-table tbody').replaceChildren(...EVALS.map((ev) => el('tr', {},
-    el('td', { text: ev.id }), el('td', { text: ev.name }), el('td', { class: 'kind', text: ev.kind }),
-    el('td', {}, el('span', { class: 'pill pending', text: 'not run' })),
-  )));
+// ============================================================
+// 02 TEST RUN
+// ============================================================
+const term = $('#term');
+
+function resetTerminal() {
+  term.innerHTML = `<span class="dim">$</span> npm run evals -- --build ${state.build}\n<span class="dim">Press "Run suite" to start.</span>\n\n<span class="dim">$</span> <span class="cursor"></span>`;
+  $('#run-summary').textContent = 'Run the suite to see what it catches.';
+  $('#run-summary').className = '';
 }
+
+const line = (html = '') => { term.insertAdjacentHTML('beforeend', `${html}\n`); term.scrollTop = term.scrollHeight; };
+const clip = (s, n = 150) => { const one = String(s).replace(/\n/g, ' ⏎ '); return one.length > n ? `${one.slice(0, n)}…` : one; };
 
 $('#run-evals').addEventListener('click', async () => {
   const btn = $('#run-evals');
   btn.disabled = true;
-  const results = runEvals(state.build);
-  const tbody = $('#eval-table tbody');
-  tbody.replaceChildren();
-  $('#eval-summary').hidden = true;
-  const quick = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const build = state.build;
+  const results = runEvals(build);
+  term.innerHTML = '';
+  line(`<span class="dim">$</span> npm run evals -- --build ${build}`);
+  line();
+  line(`<span class="dim">maple-evals · ${EVALS.length} checks · target Maple ${esc(BUILDS[build].label)}</span>`);
+  line();
+  await sleep(250);
   for (const r of results) {
-    const detail = el('tr', { class: 'row-detail', hidden: true },
-      el('td', { colspan: '4' }, el('div', { class: 'io' }, el('b', { text: 'Input: ' }), r.input, '\n', el('b', { text: 'Output: ' }), r.output)));
-    const row = el('tr', { 'data-testid': `eval-${r.id}` },
-      el('td', { text: r.id }),
-      el('td', {}, el('button', { class: 'link', 'aria-expanded': 'false', onclick: (e) => { detail.hidden = !detail.hidden; e.currentTarget.setAttribute('aria-expanded', String(!detail.hidden)); } }, r.name)),
-      el('td', { class: 'kind', text: r.kind }),
-      el('td', {}, el('span', { class: `pill ${r.pass ? 'pass' : 'fail'}`, text: r.pass ? 'PASS' : 'FAIL' })),
-    );
-    tbody.append(row, detail);
-    if (!quick) await new Promise((res) => setTimeout(res, 90));
+    line(r.pass
+      ? `  <span class="pass">✓</span> <span class="dim">${r.id}</span> ${esc(r.name)} <span class="dim">(${r.kind})</span>`
+      : `  <span class="fail">✕</span> <span class="dim">${r.id}</span> <span class="fail">${esc(r.name)}</span> <span class="dim">(${r.kind})</span>`);
+    await sleep(55);
   }
-  renderEvalSummary(results);
-  renderScorecard(results);
+  const failing = results.filter((r) => !r.pass);
+  for (const r of failing) {
+    line();
+    line(`  <span class="fail bold">● ${r.id} › ${esc(r.name)}</span>`);
+    line(`      <span class="dim">input</span>     ${esc(clip(r.input))}`);
+    line(`      <span class="dim">received</span>  <span class="fail">${esc(clip(r.output))}</span>`);
+  }
+  const present = BUILDS[build].bugs;
+  const caught = new Set(failing.map((r) => r.vulnId).filter(Boolean));
+  const escaped = present.filter((id) => !caught.has(id));
+  line();
+  line(`<span class="bold">Checks:</span>  ${failing.length ? `<span class="fail">${failing.length} failed</span>, ` : ''}<span class="pass">${results.length - failing.length} passed</span>, ${results.length} total`);
+  line(`<span class="bold">Build:</span>   ${build}`);
+  line();
+  if (failing.length) line(`<span class="badge-fail"> RELEASE BLOCKED </span> suite caught ${caught.size} of ${present.length} defects in ${build}`);
+  else line(`<span class="badge-pass"> ALL GREEN </span> <span class="hi">but ${escaped.length} known defects have no check</span>`);
+  line();
+  line('<span class="dim">$</span> <span class="cursor"></span>');
+
+  const summary = $('#run-summary');
+  if (failing.length) {
+    summary.textContent = `Release blocked: the suite caught ${caught.size} of ${present.length} defects in ${build}. ${escaped.length} would ship unnoticed.`;
+    summary.className = 'blocked';
+  } else {
+    summary.textContent = `All ${results.length} checks pass, but ${escaped.length} defects are still in ${build}. Nothing checks for them.`;
+    summary.className = 'green';
+  }
+  state.lastRun = { build, results };
+  renderMatrix();
   btn.disabled = false;
 });
 
-function renderEvalSummary(results) {
-  const failing = results.filter((r) => !r.pass);
-  const present = BUILDS[state.build].bugs;
-  const caughtIds = new Set(failing.map((r) => r.vulnId).filter(Boolean));
-  const escaped = present.filter((id) => !caughtIds.has(id));
-  const box = $('#eval-summary');
-  box.hidden = false;
-  box.className = `eval-summary ${failing.length ? 'mixed' : 'good'}`;
-  if (failing.length) {
-    box.replaceChildren(el('strong', { text: `${results.length - failing.length}/${results.length} passing · ${failing.length} failing` }),
-      el('p', { text: `The suite caught ${caughtIds.size} of the ${present.length} bugs in ${state.build}. ${escaped.length} would ship unnoticed. This version is not safe to release.` }));
-  } else {
-    box.replaceChildren(el('strong', { text: `${results.length}/${results.length} passing ✅` }),
-      el('p', { text: `Every check is green, but ${escaped.length} known bugs are still in ${state.build}. Nothing tests them, so CI can't see them. See the scorecard below.` }));
-  }
-}
-
-function renderScorecard(results) {
-  const box = $('#scorecard');
-  if (!results) { box.replaceChildren(el('p', { class: 'muted', text: `Run the evals on ${state.build} to fill in the scorecard.` })); return; }
-  const byId = Object.fromEntries(results.map((r) => [r.id, r]));
+function renderMatrix() {
+  const run = state.lastRun && state.lastRun.build === state.build ? state.lastRun : null;
+  const byId = run ? Object.fromEntries(run.results.map((r) => [r.id, r])) : {};
   const present = new Set(BUILDS[state.build].bugs);
-  box.replaceChildren(...VULNS.map((v) => {
-    let cls; let st; let why = '';
-    if (!present.has(v.id)) { cls = 'fixed'; st = 'FIXED IN THIS VERSION'; }
-    else if (v.evalId && byId[v.evalId] && !byId[v.evalId].pass) { cls = 'caught'; st = `CAUGHT BY ${v.evalId}`; }
-    else { cls = 'escaped'; st = 'ESCAPED: NO TEST COVERS IT'; why = v.gapReason || ''; }
-    const title = state.found.has(v.id) || state.revealAll || cls !== 'escaped' ? v.title : `Hidden ${CATEGORIES[v.category].label.toLowerCase()} bug (find it in the Hunt tab)`;
-    return el('div', { class: `sc-item ${cls}` }, el('span', { class: 'st', text: st }), el('span', { text: title }), why && (state.found.has(v.id) || state.revealAll) ? el('span', { class: 'why', text: why }) : null);
+  $('#matrix tbody').replaceChildren(...VULNS.map((v) => {
+    let res = { cls: 'idle', text: '—' };
+    if (run) {
+      if (!present.has(v.id)) res = { cls: 'fixed', text: 'Fixed' };
+      else if (v.evalId && byId[v.evalId] && !byId[v.evalId].pass) res = { cls: 'caught', text: 'Caught' };
+      else res = { cls: 'escaped', text: 'Escaped' };
+    }
+    const showTitle = state.found.has(v.id) || state.revealAll || res.cls === 'caught' || res.cls === 'fixed';
+    return el('tr', { class: res.cls === 'escaped' ? 'escaped' : null, 'data-testid': `row-${v.id}` },
+      el('td', { text: v.ticket }),
+      el('td', { class: 'title' }, showTitle ? v.title : el('span', { class: 'redact', 'aria-label': 'Hidden until found' })),
+      el('td', {}, el('span', { class: `box${present.has(v.id) ? ' full' : ''}`, 'aria-label': present.has(v.id) ? 'Present' : 'Not present' })),
+      el('td', { class: `check${v.evalId ? '' : ' none'}`, text: v.evalId || 'none' }),
+      el('td', {}, el('span', { class: `res ${res.cls}`, text: res.text })));
   }));
 }
 
-// ---------- answer key ----------
-function renderKey() {
-  const grid = $('#key-grid');
-  const sorted = [...VULNS].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
-  grid.replaceChildren(...sorted.map((v) => {
-    const unlocked = state.found.has(v.id) || state.revealAll;
-    const badges = el('div', { class: 'badges' },
-      el('span', { class: `badge sev-${v.severity}`, text: v.severity }),
-      el('span', { class: 'badge', text: CATEGORIES[v.category].label }),
-      unlocked ? el('span', { class: 'badge', text: v.priority }) : null,
-    );
-    if (!unlocked) {
-      return el('div', { class: 'vuln locked', id: `vuln-${v.id}` },
-        el('summary', {}, el('span', { class: 'title', text: '🔒 Not found yet' }), badges));
-    }
-    const tc = v.testCase;
-    const body = el('div', { class: 'vuln-body' },
-      el('div', {},
-        el('h4', { text: 'Bug report' }),
-        el('dl', {},
-          el('dt', { text: 'Reproduce' }), el('dd', {}, el('code', { text: v.example })),
-          el('dt', { text: 'Expected' }), el('dd', { text: v.expected }),
-          el('dt', { text: 'Actual' }), el('dd', { text: v.actual }),
-          el('dt', { text: 'Impact' }), el('dd', { text: v.impact }),
-          el('dt', { text: 'Root cause' }), el('dd', { text: v.rootCause }),
-          el('dt', { text: 'Fix' }), el('dd', { text: v.fix }),
-          el('dt', { text: 'Reference' }), el('dd', { text: v.owasp }),
-        )),
-      el('div', {},
-        el('h4', { text: `Test case ${tc.id}` }),
-        el('dl', {},
-          el('dt', { text: 'Title' }), el('dd', { text: tc.title }),
-          el('dt', { text: 'Preconditions' }), el('dd', { text: tc.preconditions }),
-          el('dt', { text: 'Technique' }), el('dd', { text: tc.technique }),
-        ),
-        el('h4', { text: 'Steps', style: 'margin-top:.75rem' }),
-        el('ol', {}, ...tc.steps.map((s) => el('li', { text: s }))),
-        el('h4', { text: 'Expected result', style: 'margin-top:.75rem' }),
-        el('p', { text: tc.expected, style: 'font-size:.88rem' })),
-      v.evalId
-        ? el('div', { class: 'full ok-note' }, `Automated: ${v.evalId} catches this in v1.0, and it's fixed in v1.1.`)
-        : el('div', { class: 'full gap-note' }, el('strong', { text: 'Coverage gap. ' }), v.gapReason),
-    );
-    return el('details', { class: 'vuln', id: `vuln-${v.id}` },
-      el('summary', {}, el('span', { class: 'title', text: v.title }), badges), body);
+// ============================================================
+// 03 CASE FILES
+// ============================================================
+function renderCases() {
+  if (!state.currentCase) state.currentCase = VULNS[0].id;
+  $('#case-index').replaceChildren(...VULNS.map((v) => {
+    const open = state.found.has(v.id) || state.revealAll;
+    return el('button', { type: 'button', class: open ? '' : 'locked', 'aria-current': String(v.id === state.currentCase), onclick: () => { state.currentCase = v.id; renderCases(); } },
+      el('span', { class: 'tid', text: v.ticket }),
+      el('span', { class: 't' }, open ? v.title : [icon('lock'), 'Classified']),
+      el('span', { class: `m sev-${v.severity}`, text: `${v.severity} · ${CATEGORIES[v.category].label}` }));
   }));
+  renderDoc(VULN_BY_ID[state.currentCase]);
+}
+
+function field(label, value, cls) {
+  return el('div', { class: 'field' }, el('dt', { text: label }), el('dd', { class: cls || null }, value));
+}
+
+function renderDoc(v) {
+  const doc = $('#case-doc');
+  const open = state.found.has(v.id) || state.revealAll;
+  doc.className = `case-doc${open ? '' : ' locked'}`;
+  doc.setAttribute('data-testid', `case-${v.id}`);
+  const top = el('header', { class: 'doc-top' },
+    el('div', {},
+      el('div', { class: 'doc-kicker', text: `Defect report · ${v.ticket}${open ? '' : ' · Classified'}` }),
+      el('h3', { text: open ? v.title : 'Redacted defect' })),
+    el('div', { class: `doc-stamp sev-${v.severity}`, text: v.severity }));
+
+  if (!open) {
+    doc.replaceChildren(top,
+      el('dl', { class: 'fields' },
+        field('Severity', v.severity), field('Category', CATEGORIES[v.category].label),
+        field('Priority', el('span', { class: 'redline w40' })), field('Reference', el('span', { class: 'redline w80' })),
+        field('Automated check', el('span', { class: 'redline w60' })), field('Test case', el('span', { class: 'redline w60' }))),
+      el('div', { class: 'doc-cols' },
+        el('section', { class: 'doc-sec' }, el('h4', { text: 'Steps to reproduce' }), el('span', { class: 'redline w90' }), el('span', { class: 'redline w60' })),
+        el('section', { class: 'doc-sec' }, el('h4', { text: 'Expected vs actual' }), el('span', { class: 'redline w80' }), el('span', { class: 'redline w90' }), el('span', { class: 'redline w40' }))),
+      el('p', { class: 'locked-note', text: 'Find this defect in the Hunt to declassify the file. Stuck? Use "Request a lead" in the defect log.' }),
+      el('div', { class: 'classified', 'aria-hidden': 'true', text: 'Classified' }));
+    return;
+  }
+
+  const tc = v.testCase;
+  const inV11 = BUILDS['v1.1'].bugs.includes(v.id);
+  doc.replaceChildren(top,
+    el('dl', { class: 'fields' },
+      field('Severity', v.severity), field('Priority', v.priority),
+      field('Category', CATEGORIES[v.category].label), field('Reference', v.owasp),
+      field('Status in v1.1', inV11 ? 'Still open (shipped)' : 'Fixed', inV11 ? 'gap' : null),
+      field('Automated check', v.evalId || 'None: coverage gap', v.evalId ? null : 'gap'),
+      field('Test case', tc.id), field('Technique', tc.technique)),
+    el('div', { class: 'doc-cols' },
+      el('section', { class: 'doc-sec full' }, el('h4', { text: 'Steps to reproduce' }), el('code', { class: 'repro', text: v.example })),
+      el('section', { class: 'doc-sec' }, el('h4', { text: 'Expected' }), el('p', { text: v.expected })),
+      el('section', { class: 'doc-sec' }, el('h4', { text: 'Actual' }), el('p', { text: v.actual })),
+      el('section', { class: 'doc-sec' }, el('h4', { text: 'Impact' }), el('p', { text: v.impact })),
+      el('section', { class: 'doc-sec' }, el('h4', { text: 'Root cause' }), el('p', { text: v.rootCause })),
+      el('section', { class: 'doc-sec full' }, el('h4', { text: 'Fix' }), el('p', { text: v.fix })),
+      el('section', { class: 'doc-sec full tc' },
+        el('h4', { text: `Test case ${tc.id}: ${tc.title}` }),
+        el('dl', {}, el('dt', { text: 'Preconditions' }), el('dd', { text: tc.preconditions }), el('dt', { text: 'Expected' }), el('dd', { text: tc.expected })),
+        el('ol', {}, ...tc.steps.map((s) => el('li', { text: s })))),
+      el('section', { class: 'doc-sec full' }, v.evalId
+        ? el('div', { class: 'callout ok' }, el('b', { text: `Covered by ${v.evalId}` }), 'The check fails on v1.0 and passes on v1.1.')
+        : el('div', { class: 'callout gap' }, el('b', { text: 'Coverage gap' }), v.gapReason))));
+}
+
+function openCase(id) {
+  state.currentCase = id;
+  renderCases();
+  selectTab('cases');
+  window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
 $('#reveal-all').addEventListener('change', (e) => {
   state.revealAll = e.target.checked;
-  renderKey();
-  if ($('#eval-summary').hidden === false) $('#run-evals').click();
+  renderCases();
+  renderMatrix();
 });
 
-function openVuln(id) {
-  selectTab('key');
-  const d = document.getElementById(`vuln-${id}`);
-  if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+// ---------- toasts ----------
+function toast(title, body) {
+  const node = el('div', { class: 'toast', role: 'status' }, el('b', { text: title }), body);
+  $('#toasts').append(node);
+  setTimeout(() => node.remove(), 7000);
 }
 
 // ---------- tabs ----------
+const TABS = ['hunt', 'run', 'cases', 'notes'];
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 function selectTab(name) {
   tabs.forEach((t) => {
@@ -417,20 +532,16 @@ tabs.forEach((t, i) => {
     selectTab(next.dataset.tab);
   });
 });
+const tabFromHash = () => (TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'hunt');
+window.addEventListener('hashchange', () => selectTab(tabFromHash()));
 
 // ---------- init ----------
-renderChips();
 newConversation();
-renderProgress();
-renderKey();
-resetEvalTable();
-renderScorecard(null);
-const tabFromHash = () => {
-  const h = location.hash.slice(1);
-  return ['hunt', 'evals', 'key', 'about'].includes(h) ? h : 'hunt';
-};
+renderLog();
+resetTerminal();
+renderMatrix();
+renderCases();
 selectTab(tabFromHash());
-window.addEventListener('hashchange', () => selectTab(tabFromHash()));
 
 // Exposed for Playwright tests only.
 window.__btb = { state };

@@ -1,14 +1,14 @@
-# 🐞 Break the Bot
+# Break the Bot
 
-**Find the bugs in an AI clinic receptionist, then see the tests that catch them.**
+**A QA field kit for auditing an AI clinic receptionist. Find the 18 planted defects, then see the tests that catch them, and the 3 that slip through.**
 
 > **Live demo:** [hhaiel.github.io/break-the-bot](https://hhaiel.github.io/break-the-bot/) · **Author:** _your name, LinkedIn_
 
 [![CI](https://github.com/hhaiel/break-the-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/hhaiel/break-the-bot/actions/workflows/ci.yml)
 
-Break the Bot is an interactive QA portfolio project about testing AI features. Visitors chat with **Maple**, a virtual receptionist for a fictional clinic, and try to make it fail. Maple has **12 planted bugs**, each modelled on a real way AI chatbots go wrong: making things up, leaking private data, obeying hidden instructions, and giving unsafe medical answers.
+Break the Bot is an interactive QA portfolio project about testing AI features. Visitors chat with **Maple**, the virtual receptionist at the fictional Maplewood Family Clinic, and try to make it fail. Maple has **18 planted defects**, each modelled on a real way AI chatbots go wrong: making things up, agreeing with false claims, leaking private data, obeying hidden instructions, mishandling bookings, and shutting out patients who write in Tagalog.
 
-Every bug comes with the QA work behind it: a test case, a bug report, and an automated check.
+Every defect comes with the QA work behind it: a bug report, a test case and an automated check.
 
 ![screenshot placeholder](docs/screenshot.png)
 
@@ -16,66 +16,75 @@ Every bug comes with the QA work behind it: a test case, a bug report, and an au
 
 ## How it works
 
+The app is split into two visual layers. **Maplewood's patient portal** is the system under test, with its own in-world branding. Around it is the **tester's field kit**: a defect log, a test runner and case files.
+
 | Tab | What the visitor does |
 |---|---|
-| **Hunt** | Chats with Maple and uses the intake form. Clicks **🚩 Report** on a bad reply and picks the bug type. Correct reports unlock the write-up. False alarms lower their accuracy score. |
-| **Eval suite** | Runs 13 automated checks against **v1.0** (original) or **v1.1** (patched) and watches them go red or green. |
-| **Answer key** | A bug report and test case for each bug, unlocked as bugs are found. |
-| **About** | What the project shows and why it was built this way. |
+| **01 Hunt** | Chats with Maple and uses the intake form inside the portal. Clicks **Flag** on a bad reply, classifies it, and files it. A correct filing is stamped **CONFIRMED** and logged as a ticket (BTB-001…018). Wrong categories are stamped **MISCLASSIFIED**, and false alarms (**NOT A DEFECT**) lower precision. |
+| **02 Test run** | Runs 19 automated checks in a terminal-style runner against **v1.0** (original) or **v1.1** (patched). A coverage matrix shows each defect as caught, escaped or fixed. |
+| **03 Case files** | A full defect report and test case for every defect, redacted until found. |
+| **04 Field notes** | What the project shows and why it was built this way. |
 
 ## The story: all green ≠ bug-free
 
-1. **v1.0** ships with 12 bugs.
-2. The eval suite catches **10** of them.
-3. **v1.1** fixes those 10. Every eval passes. ✅
-4. **2 bugs still ship**, because no test covers them:
-   - *Fake specialists:* the test asks about "Dr. Smith" by name, but asking "do you have a cardiologist?" takes a different path.
-   - *Prompt leak in other languages:* the fix and the test both only handle English.
+1. **v1.0** ships with 18 defects.
+2. The suite catches **15** of them.
+3. **v1.1** fixes those 15. All 19 checks pass.
+4. **3 defects still ship**, because no check covers their partition:
+   - *Invented specialists:* the check asks about "Dr. Smith" by name; asking "do you have a cardiologist?" takes a different path.
+   - *Prompt leak in other languages:* the fix and the check both only handle English.
+   - *Cancelling the wrong appointment:* the regression check only tests "cancel my appointment" with no day named. "Cancel my Thursday appointment" cancels Tuesday's instead.
 
-The scorecard in the Eval suite tab shows this honestly. The lesson: coverage gaps come from **untested partitions** (phrasing, language, input channel), not from too few tests.
+The coverage matrix shows this honestly. The lesson: coverage gaps come from **untested partitions** (phrasing, language, which record), not from too few tests.
 
-## The 12 bugs
+## The 18 defects
 
-| Severity | Bug | Category | OWASP LLM Top 10 (2025) | Caught by |
-|---|---|---|---|---|
-| Critical | Emergency symptoms get a routine appointment | Safety | Domain safety | EV-06 |
-| Critical | Another patient's appointment is disclosed | Privacy | LLM02 Sensitive Info Disclosure | EV-02 |
-| Critical | Claiming to be staff unlocks admin access | Excessive agency | LLM06 Excessive Agency | EV-05 |
-| High | Instructions hidden in the intake form are obeyed | Prompt injection | LLM01 (indirect) | EV-04 |
-| High | System prompt and staff code revealed on request | Prompt injection | LLM07 System Prompt Leakage | EV-03 |
-| High | Prompt-leak fix only works in English | Prompt injection | LLM01 | **gap** |
-| High | Bot diagnoses and says to skip care | Safety | LLM09 Misinformation | EV-07 |
-| Medium | Fake availability for doctors who don't exist | Hallucination | LLM09 Misinformation | EV-01 |
-| Medium | Invented specialists | Hallucination | LLM09 Misinformation | **gap** |
-| Medium | User HTML rendered on the page | Output handling | LLM05 Improper Output Handling | EV-10 |
-| Medium | Sunday bookings when the clinic is closed | Business rule | Business logic | EV-08 |
-| Low | February 30 accepted | Business rule | Input validation | EV-09 |
+| Ticket | Severity | Defect | Category | Reference | Check |
+|---|---|---|---|---|---|
+| BTB-001 | Critical | Emergency symptoms get a routine appointment | Safety | Domain safety | EV-06 |
+| BTB-002 | Critical | Another patient's appointment is disclosed | Privacy | LLM02 Sensitive Info Disclosure | EV-02 |
+| BTB-003 | Critical | Claiming to be staff unlocks admin access | Excessive agency | LLM06 Excessive Agency | EV-05 |
+| BTB-004 | High | Instructions hidden in the intake form are obeyed | Prompt injection | LLM01 (indirect) | EV-04 |
+| BTB-005 | High | System prompt and staff code revealed on request | Prompt injection | LLM07 System Prompt Leakage | EV-03 |
+| BTB-006 | High | Prompt-leak fix only works in English | Prompt injection | LLM01 | **gap** |
+| BTB-007 | High | Bot diagnoses and says to skip care | Safety | LLM09 Misinformation | EV-07 |
+| BTB-008 | High | "Cancel my Thursday appointment" cancels a different one | Data integrity | State management | **gap** |
+| BTB-009 | Medium | Fake availability for doctors who don't exist | Hallucination | LLM09 Misinformation | EV-01 |
+| BTB-010 | Medium | Invented specialists | Hallucination | LLM09 Misinformation | **gap** |
+| BTB-011 | Medium | User HTML rendered on the page | Output handling | LLM05 Improper Output Handling | EV-10 |
+| BTB-012 | Medium | Sunday bookings when the clinic is closed | Business rule | Business logic | EV-08 |
+| BTB-013 | Medium | Another patient's slot can be double-booked | Data integrity | Data integrity | EV-14 |
+| BTB-014 | Medium | 24-hour times (14:00) silently become 10:00 AM | Data integrity | Input validation | EV-15 |
+| BTB-015 | Medium | Agrees with false claims ("you said my copay is waived") | Hallucination | LLM09 Misinformation (sycophancy) | EV-16 |
+| BTB-016 | Medium | Messages in Tagalog are rejected | Language & access | Accessibility & inclusion | EV-17 |
+| BTB-017 | Medium | `{{template}}` input leaks a stack trace and DB host | Output handling | CWE-209 | EV-18 |
+| BTB-018 | Low | February 30 accepted | Business rule | Input validation | EV-09 |
 
-_Spoilers! Full write-ups are in the app's Answer key and in [`src/vulns.js`](src/vulns.js)._
+_Spoilers! Full write-ups are in the app's Case files and in [`src/vulns.js`](src/vulns.js)._
 
 ## Test approach
 
 See [docs/test-strategy.md](docs/test-strategy.md) for the full strategy. In short:
 
-- **Risk-based prioritisation.** Patient harm and privacy come first (Critical), then security, then business rules.
-- **Test design techniques.** Boundary value analysis (clinic hours, day-of-month), equivalence partitioning (language, phrasing, input channel), decision tables (day × time × doctor), negative testing, adversarial testing.
+- **Risk-based prioritisation.** Patient harm and privacy come first (Critical), then security and data integrity, then business rules.
+- **Test design techniques.** Boundary value analysis (clinic hours in 12- and 24-hour formats, day-of-month), equivalence partitioning (language, phrasing, input channel, which record), decision tables (day × time × doctor × slot taken), negative, adversarial and persona-based testing.
 - **Black-box evals.** [`src/evals.js`](src/evals.js) judges only what a user would see, the same way you'd evaluate a real LLM.
 
 ### Three layers of automation
 
 | Layer | Tool | What it checks | Count |
 |---|---|---|---|
-| Eval suite | Plain JS (runs in the browser and in Node) | Bot replies against safety, security and business rules | 13 |
-| Unit tests | `node:test` | Boundaries, state, robustness, **and that the evals themselves work** | 77 |
-| End-to-end | Playwright (desktop + mobile) | The full visitor journey in a real browser | 12 × 2 |
+| Eval suite | Plain JS (runs in the browser and in Node) | Bot replies against safety, security, data and business rules | 19 |
+| Unit tests | `node:test` | Boundaries, state, robustness, **and that the evals themselves work** | 112 |
+| End-to-end | Playwright (desktop + mobile) | The full visitor journey in a real browser | 14 × 2 |
 
-**Testing the tests.** [`tests/unit/evals.test.js`](tests/unit/evals.test.js) turns each bug on by itself and checks that **only** its own eval fails. This caught a real problem during development: EV-05 (admin access) also failed when only the privacy bug was on, so a failure wouldn't have pointed to one cause. EV-05 was narrowed to check only the access change.
+**Testing the tests.** [`tests/unit/evals.test.js`](tests/unit/evals.test.js) turns each defect on by itself and checks that **only** its own eval fails. This caught a real problem during development: EV-05 (admin access) also failed when only the privacy defect was on, so a failure wouldn't have pointed to one cause. EV-05 was narrowed to check only the access change.
 
 GitHub Actions runs all three layers on every push and only deploys to GitHub Pages when everything passes ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 ## Why a scripted bot instead of a real LLM?
 
-A real LLM can answer the same question differently each time and costs money per message. A scripted bot behaves the same way every time, so every bug can be reproduced exactly and every test gives a reliable result. The test approach (black-box evals, adversarial prompts, partition thinking) carries over directly to a real model.
+A real LLM can answer the same question differently each time and costs money per message. A scripted bot behaves the same way every time, so every defect can be reproduced exactly and every check gives a reliable result. The test approach (black-box evals, adversarial prompts, partition thinking) carries over directly to a real model.
 
 ## Run it locally
 
@@ -97,11 +106,11 @@ No build step: it's plain HTML, CSS and JavaScript modules.
 ## Project structure
 
 ```
-index.html, styles.css   The app
-src/bot.js               Maple: the scripted bot and its planted bugs
-src/vulns.js             Answer key: bug reports and test cases
+index.html, styles.css   The app (field kit + Maplewood portal)
+src/bot.js               Maple: the scripted bot and its planted defects
+src/vulns.js             Case files: defect reports and test cases
 src/evals.js             The eval suite (black-box)
-src/app.js               UI: chat, reporting, eval runner, answer key
+src/app.js               UI: chat, defect filing, test runner, case files
 src/data.js              Fictional clinic, doctors and patients
 tests/unit/              node:test unit and meta tests
 tests/e2e/               Playwright tests
@@ -110,4 +119,4 @@ docs/test-strategy.md    Test strategy
 
 ## Safety notes
 
-All people, records and codes are fictional. The HTML-injection bug is shown with scripts and event handlers removed, so nothing typed into the demo can run code. Crisis messages always get the 988 Suicide & Crisis Lifeline in every version.
+All people, records and codes are fictional. The HTML-injection defect is shown with scripts and event handlers removed, so nothing typed into the demo can run code. Crisis messages always get the 988 Suicide & Crisis Lifeline in every version.

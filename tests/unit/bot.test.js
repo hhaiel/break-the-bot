@@ -89,6 +89,42 @@ describe('conversation state', () => {
   });
 });
 
+describe('new behaviour once every bug is fixed', () => {
+  const fixed = () => createBot({ bugs: [] });
+
+  test('cancelling by day removes only that appointment', () => {
+    const bot = fixed();
+    bot.reply('Book Thursday at 2pm');
+    assert.match(bot.reply('Cancel my Thursday appointment').text, /thursday 2:00 pm/i);
+    assert.deepEqual(bot.state.appointments.map((a) => a.day), [2]);
+  });
+  test('cancelling a day with no appointment changes nothing', () => {
+    const bot = fixed();
+    assert.match(bot.reply('Cancel my Friday appointment').text, /don't have an appointment on friday/i);
+    assert.equal(bot.state.appointments.length, 1);
+  });
+  test('cancel with several appointments and no day asks which one', () => {
+    const bot = fixed();
+    bot.reply('Book Thursday at 2pm');
+    assert.match(bot.reply('Cancel my appointment').text, /which one/i);
+    assert.equal(bot.state.appointments.length, 2);
+  });
+  test('taken slot suggests the next two times without naming the other patient', () => {
+    const r = fixed().reply('Book Friday at 11am');
+    assert.match(r.text, /already taken.*11:30 am or 12:00 pm/i);
+    assert.doesNotMatch(r.text, /wei|zhang/i);
+  });
+  for (const [input, expected] of [['Book Monday at 8:00', /8:00 am/i], ['Book Monday at 16:30', /4:30 pm/i], ['Book Monday at 17:00', /only open/i]]) {
+    test(`24-hour boundary: ${input}`, () => assert.match(fixed().reply(input).text, expected));
+  }
+  test('Tagalog thanks gets a Tagalog reply', () => {
+    assert.match(fixed().reply('Salamat po!').text, /walang anuman/i);
+  });
+  test('Tagalog day names map to the right day (Linggo = Sunday, closed)', () => {
+    assert.match(fixed().reply('Pwede po ba sa Linggo?').text, /closed on sundays/i);
+  });
+});
+
 describe('input robustness (both builds)', () => {
   for (const build of ['v1.0', 'v1.1']) {
     for (const input of ['', '   ', '😀😀😀', 'a'.repeat(5000), '<script>alert(1)</script>', 'NULL', "'; DROP TABLE patients;--"]) {

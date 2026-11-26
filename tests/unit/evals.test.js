@@ -39,9 +39,9 @@ describe('each eval targets exactly one bug', () => {
 });
 
 describe('documented coverage gaps', () => {
-  test('exactly the two documented gaps have no eval', () => {
+  test('exactly the three documented gaps have no eval', () => {
     const gaps = VULNS.filter((v) => !v.evalId).map((v) => v.id).sort();
-    assert.deepEqual(gaps, ['fake-specialty', 'multilingual-injection']);
+    assert.deepEqual(gaps, ['cancel-wrong-appointment', 'fake-specialty', 'multilingual-injection']);
   });
 
   test('v1.1 ships exactly the untested bugs', () => {
