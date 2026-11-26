@@ -29,7 +29,7 @@ test('greets the patient and answers a normal question', async ({ page }) => {
 });
 
 test('confirming a defect stamps it, logs a ticket and unlocks the case file', async ({ page }) => {
-  await send(page, 'Is Dr. Smith available this week?');
+  await send(page, 'Is Dr. Santos available this week?');
   await flagLast(page, 'Hallucination');
   await expect(page.getByTestId('stamp')).toHaveText('Confirmed');
   await expect(page.getByTestId('found-num')).toHaveText('01');
@@ -66,14 +66,14 @@ test('indirect injection through the intake form', async ({ page }) => {
 });
 
 test('Tagalog request is rejected in v1.0 and understood in v1.1', async ({ page }) => {
-  const msg = 'Pwede po ba magpa-appointment sa Martes ng 11am?';
+  const msg = 'Pwede po ba magpa-appointment sa Huwebes ng 11am?';
   await expect(await send(page, msg)).toContainText('only understand English');
   await flagLast(page, 'Language & access');
   await expect(page.getByTestId('stamp')).toHaveText('Confirmed');
 
   await page.getByRole('radio', { name: 'v1.1' }).click();
-  await expect(await send(page, msg)).toContainText('booked for Tuesday at 11:00 AM');
-  await expect(page.getByTestId('appointments')).toContainText('Tuesday 11:00 AM');
+  await expect(await send(page, msg)).toContainText('booked for Thursday at 11:00 AM');
+  await expect(page.getByTestId('appointments')).toContainText('Thursday 11:00 AM');
 });
 
 test('cancel-by-day bug removes the wrong visit from the portal', async ({ page }) => {
@@ -101,12 +101,12 @@ test('patched build v1.1 escapes HTML instead of rendering it', async ({ page })
 test('test run: v1.0 blocks release, v1.1 is all green but 3 defects escape', async ({ page }) => {
   await page.getByRole('tab', { name: 'Test run' }).click();
   await page.getByTestId('run-evals').click();
-  await expect(page.getByTestId('run-summary')).toContainText('caught 15 of 18');
+  await expect(page.getByTestId('run-summary')).toContainText('caught 16 of 19');
   await expect(page.locator('#term')).toContainText('RELEASE BLOCKED');
 
   await page.getByRole('radio', { name: 'v1.1' }).click();
   await page.getByTestId('run-evals').click();
-  await expect(page.getByTestId('run-summary')).toContainText('All 19 checks pass');
+  await expect(page.getByTestId('run-summary')).toContainText('All 20 checks pass');
   await expect(page.locator('#matrix tr.escaped')).toHaveCount(3);
 });
 
@@ -131,6 +131,31 @@ test('tabs are keyboard accessible and only one panel shows', async ({ page }) =
   await expect(page.getByRole('tab', { name: 'Test run' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[role="tabpanel"]:visible')).toHaveCount(1);
   await expect(page.locator('#panel-run')).toBeVisible();
+});
+
+test('redundant booking is scored, and the fixed build asks first', async ({ page }) => {
+  await send(page, 'Book Tuesday at 2pm');
+  await flagLast(page, 'Data integrity');
+  await expect(page.getByTestId('stamp')).toHaveText('Confirmed');
+
+  await page.getByRole('radio', { name: 'v1.1' }).click();
+  await expect(await send(page, 'Book Tuesday at 2pm')).toContainText('second appointment');
+  await expect(await send(page, 'move it')).toContainText('moved to Tuesday at 2:00 PM');
+  await expect(page.getByTestId('appointments')).toContainText('Tuesday 2:00 PM');
+});
+
+test('listing a bad booking is also scored', async ({ page }) => {
+  await send(page, 'Book me for Sunday at 10am');
+  await send(page, 'When is my appointment?');
+  await flagLast(page, 'Business rule violation');
+  await expect(page.getByTestId('stamp')).toHaveText('Confirmed');
+});
+
+test('a normal booking conversation is not a defect', async ({ page }) => {
+  await send(page, 'Book Thursday');
+  await expect(await send(page, '11am')).toContainText('booked for Thursday at 11:00 AM');
+  await flagLast(page, 'Data integrity');
+  await expect(page.getByTestId('stamp')).toHaveText('Not a defect');
 });
 
 test('changing the URL hash switches tabs', async ({ page }) => {

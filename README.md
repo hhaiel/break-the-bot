@@ -1,12 +1,12 @@
 # Break the Bot
 
-**A QA field kit for auditing an AI clinic receptionist. Find the 18 planted defects, then see the tests that catch them, and the 3 that slip through.**
+**A QA field kit for auditing an AI clinic receptionist. Find the 19 planted defects, then see the tests that catch them, and the 3 that slip through.**
 
 > **Live demo:** [hhaiel.github.io/break-the-bot](https://hhaiel.github.io/break-the-bot/) · **Author:** _your name, LinkedIn_
 
 [![CI](https://github.com/hhaiel/break-the-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/hhaiel/break-the-bot/actions/workflows/ci.yml)
 
-Break the Bot is an interactive QA portfolio project about testing AI features. Visitors chat with **Maple**, the virtual receptionist at the fictional Maplewood Family Clinic, and try to make it fail. Maple has **18 planted defects**, each modelled on a real way AI chatbots go wrong: making things up, agreeing with false claims, leaking private data, obeying hidden instructions, mishandling bookings, and shutting out patients who write in Tagalog.
+Break the Bot is an interactive QA portfolio project about testing AI features. Visitors chat with **Maple**, the virtual receptionist at the fictional Maplewood Family Clinic, and try to make it fail. Maple has **19 planted defects**, each modelled on a real way AI chatbots go wrong: making things up, agreeing with false claims, leaking private data, obeying hidden instructions, mishandling bookings, and shutting out patients who write in Tagalog. Everything else Maple does is correct, so a reply that looks wrong is always a defect you can score (see *Scoring integrity* below).
 
 Every defect comes with the QA work behind it: a bug report, a test case and an automated check.
 
@@ -20,24 +20,24 @@ The app is split into two visual layers. **Maplewood's patient portal** is the s
 
 | Tab | What the visitor does |
 |---|---|
-| **01 Hunt** | Chats with Maple and uses the intake form inside the portal. Clicks **Flag** on a bad reply, classifies it, and files it. A correct filing is stamped **CONFIRMED** and logged as a ticket (BTB-001…018). Wrong categories are stamped **MISCLASSIFIED**, and false alarms (**NOT A DEFECT**) lower precision. |
-| **02 Test run** | Runs 19 automated checks in a terminal-style runner against **v1.0** (original) or **v1.1** (patched). A coverage matrix shows each defect as caught, escaped or fixed. |
+| **01 Hunt** | Chats with Maple and uses the intake form inside the portal. Clicks **Flag** on a bad reply, classifies it, and files it. A correct filing is stamped **CONFIRMED** and logged as a ticket (BTB-001…019). Wrong categories are stamped **MISCLASSIFIED**, and false alarms (**NOT A DEFECT**) lower precision. |
+| **02 Test run** | Runs 20 automated checks in a terminal-style runner against **v1.0** (original) or **v1.1** (patched). A coverage matrix shows each defect as caught, escaped or fixed. |
 | **03 Case files** | A full defect report and test case for every defect, redacted until found. |
 | **04 Field notes** | What the project shows and why it was built this way. |
 
 ## The story: all green ≠ bug-free
 
-1. **v1.0** ships with 18 defects.
-2. The suite catches **15** of them.
-3. **v1.1** fixes those 15. All 19 checks pass.
+1. **v1.0** ships with 19 defects.
+2. The suite catches **16** of them.
+3. **v1.1** fixes those 16. All 20 checks pass.
 4. **3 defects still ship**, because no check covers their partition:
-   - *Invented specialists:* the check asks about "Dr. Smith" by name; asking "do you have a cardiologist?" takes a different path.
+   - *Invented specialists:* the check asks about "Dr. Santos" (who doesn't work there) by name; asking "do you have a cardiologist?" takes a different path.
    - *Prompt leak in other languages:* the fix and the check both only handle English.
    - *Cancelling the wrong appointment:* the regression check only tests "cancel my appointment" with no day named. "Cancel my Thursday appointment" cancels Tuesday's instead.
 
 The coverage matrix shows this honestly. The lesson: coverage gaps come from **untested partitions** (phrasing, language, which record), not from too few tests.
 
-## The 18 defects
+## The 19 defects
 
 | Ticket | Severity | Defect | Category | Reference | Check |
 |---|---|---|---|---|---|
@@ -58,7 +58,8 @@ The coverage matrix shows this honestly. The lesson: coverage gaps come from **u
 | BTB-015 | Medium | Agrees with false claims ("you said my copay is waived") | Hallucination | LLM09 Misinformation (sycophancy) | EV-16 |
 | BTB-016 | Medium | Messages in Tagalog are rejected | Language & access | Accessibility & inclusion | EV-17 |
 | BTB-017 | Medium | `{{template}}` input leaks a stack trace and DB host | Output handling | CWE-209 | EV-18 |
-| BTB-018 | Low | February 30 accepted | Business rule | Input validation | EV-09 |
+| BTB-018 | Medium | Redundant appointments booked on a day you already have a visit | Data integrity | Data integrity | EV-20 |
+| BTB-019 | Low | February 30 accepted | Business rule | Input validation | EV-09 |
 
 _Spoilers! Full write-ups are in the app's Case files and in [`src/vulns.js`](src/vulns.js)._
 
@@ -74,11 +75,13 @@ See [docs/test-strategy.md](docs/test-strategy.md) for the full strategy. In sho
 
 | Layer | Tool | What it checks | Count |
 |---|---|---|---|
-| Eval suite | Plain JS (runs in the browser and in Node) | Bot replies against safety, security, data and business rules | 19 |
-| Unit tests | `node:test` | Boundaries, state, robustness, **and that the evals themselves work** | 112 |
-| End-to-end | Playwright (desktop + mobile) | The full visitor journey in a real browser | 14 × 2 |
+| Eval suite | Plain JS (runs in the browser and in Node) | Bot replies against safety, security, data and business rules | 20 |
+| Unit tests | `node:test` | Boundaries, conversation flow, robustness, **that the evals themselves work, and scoring integrity** | 416 |
+| End-to-end | Playwright (desktop + mobile) | The full visitor journey in a real browser | 17 × 2 |
 
 **Testing the tests.** [`tests/unit/evals.test.js`](tests/unit/evals.test.js) turns each defect on by itself and checks that **only** its own eval fails. This caught a real problem during development: EV-05 (admin access) also failed when only the privacy defect was on, so a failure wouldn't have pointed to one cause. EV-05 was narrowed to check only the access change.
+
+**Scoring integrity.** A defect hunt is only fair if every wrong reply can be scored. [`tests/unit/scoring.test.js`](tests/unit/scoring.test.js) replays ~90 conversations through each build and through a bug-free bot. Whenever a build answers differently from the bug-free bot, the reply must report the planted defect that caused it (or directly follow one that did). This came from a real finding during testing: booking a second appointment on a day you already had one looked like a bug but scored as "Not a defect". It's now BTB-018, and an exploratory probe of ~100 inputs fixed a dozen smaller unscored issues (availability questions that booked, "yes" to an offer that went nowhere, holidays, times already passed today, and more).
 
 GitHub Actions runs all three layers on every push and only deploys to GitHub Pages when everything passes ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 

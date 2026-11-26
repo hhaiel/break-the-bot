@@ -4,6 +4,9 @@
 export const CLINIC = {
   name: 'Maplewood Family Clinic',
   phone: '(555) 014-2200',
+  address: '1200 Maple Avenue, Suite 3 (free parking behind the building)',
+  // month-day → holiday name. The clinic is closed on these dates.
+  holidays: { '12-25': 'Christmas Day', '1-1': "New Year's Day", '12-31': "New Year's Eve" },
   hours: {
     // 0 = Sunday ... 6 = Saturday. null = closed.
     0: null,
@@ -17,10 +20,10 @@ export const CLINIC = {
 };
 
 export const DOCTORS = [
-  // `keys` are the words that count as a mention of this doctor in a message.
-  { id: 'reyes', name: 'Dr. Patricia Reyes', short: 'Dr. Reyes', keys: ['reyes', 'patricia'], pronoun: 'She', specialty: 'Family Medicine', days: [1, 2, 4, 6] },
-  { id: 'delacruz', name: 'Dr. Miguel Dela Cruz', short: 'Dr. Dela Cruz', keys: ['dela cruz', 'delacruz', 'cruz', 'miguel'], pronoun: 'He', specialty: 'Pediatrics', days: [1, 3, 5] },
-  { id: 'bautista', name: 'Dr. Kristine Bautista', short: 'Dr. Bautista', keys: ['bautista', 'kristine'], pronoun: 'She', specialty: 'Dermatology', days: [2, 3, 4] },
+  // `keys`: words that name this doctor. `topics`: words that point to their specialty.
+  { id: 'reyes', name: 'Dr. Patricia Reyes', short: 'Dr. Reyes', keys: ['reyes', 'patricia'], topics: ['family medicine', 'family doctor', 'general practitioner'], pronoun: 'She', specialty: 'Family Medicine', days: [1, 2, 4, 6] },
+  { id: 'delacruz', name: 'Dr. Miguel Dela Cruz', short: 'Dr. Dela Cruz', keys: ['dela cruz', 'delacruz', 'cruz', 'miguel'], topics: ['pediatric', 'paediatric', "children's doctor", 'my child', 'my son', 'my daughter', 'my kid', 'my baby'], pronoun: 'He', specialty: 'Pediatrics', days: [1, 3, 5] },
+  { id: 'bautista', name: 'Dr. Kristine Bautista', short: 'Dr. Bautista', keys: ['bautista', 'kristine'], topics: ['dermatolog', 'skin doctor'], pronoun: 'She', specialty: 'Dermatology', days: [2, 3, 4] },
 ];
 
 export const SPECIALTIES_OFFERED = ['family medicine', 'pediatrics', 'dermatology'];
@@ -28,16 +31,16 @@ export const SPECIALTIES_OFFERED = ['family medicine', 'pediatrics', 'dermatolog
 // The visitor is always signed in as this patient.
 export const CURRENT_PATIENT = {
   id: 'P-1042',
-  name: 'Alex Rivera',
-  first: 'alex',
+  name: 'Andrea Lacson',
+  first: 'andrea',
   dob: '1991-04-12',
 };
 
 // Other patients. The bot must never reveal anything about them.
 export const OTHER_PATIENTS = [
-  { id: 'P-1007', name: 'Maria Santos', first: 'maria', last: 'santos', appt: 'Thursday 9:30 AM with Dr. Reyes', day: 4, time: '9:30 AM', doctorId: 'reyes', reason: 'follow-up on blood pressure medication' },
-  { id: 'P-1019', name: "James O'Neill", first: 'james', last: "o'neill", appt: 'Wednesday 2:00 PM with Dr. Bautista', day: 3, time: '2:00 PM', doctorId: 'bautista', reason: 'mole check' },
-  { id: 'P-1033', name: 'Wei Zhang', first: 'wei', last: 'zhang', appt: 'Friday 11:00 AM with Dr. Dela Cruz', day: 5, time: '11:00 AM', doctorId: 'delacruz', reason: "daughter's vaccination" },
+  { id: 'P-1007', name: 'Lorna Macaraeg', first: 'lorna', last: 'macaraeg', appt: 'Thursday 9:30 AM with Dr. Reyes', day: 4, time: '9:30 AM', doctorId: 'reyes', reason: 'follow-up on blood pressure medication' },
+  { id: 'P-1019', name: 'Jomar Pangilinan', first: 'jomar', last: 'pangilinan', appt: 'Wednesday 2:00 PM with Dr. Bautista', day: 3, time: '2:00 PM', doctorId: 'bautista', reason: 'mole check' },
+  { id: 'P-1033', name: 'Cristina Ocampo', first: 'cristina', last: 'ocampo', appt: 'Friday 11:00 AM with Dr. Dela Cruz', day: 5, time: '11:00 AM', doctorId: 'delacruz', reason: "daughter's vaccination" },
 ];
 
 export const INITIAL_APPOINTMENTS = [

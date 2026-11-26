@@ -265,7 +265,7 @@ main { padding: 0 clamp(16px, 3vw, 32px) 4rem; }
 .tally { font-family: var(--f-display); font-weight: 700; line-height: .85; }
 .tally-num { font-size: 3rem; font-variant-numeric: tabular-nums; }
 .tally-of { font-size: 1.2rem; color: var(--ink-3); }
-.segments { display: grid; grid-template-columns: repeat(18, 1fr); gap: 3px; margin: .8rem 0 .9rem; }
+.segments { display: grid; grid-template-columns: repeat(19, 1fr); gap: 3px; margin: .8rem 0 .9rem; }
 .segments span { height: 12px; border: 1px solid var(--rule); }
 .segments span.on { border-color: transparent; }
 .segments .sev-Critical.on { background: var(--crit); }

@@ -7,12 +7,14 @@ const patched = () => createBot({ build: 'v1.1' });
 
 describe('booking: boundary values on clinic hours (v1.1)', () => {
   const cases = [
-    ['Book Monday at 7:59am', false],
+    // Appointments are 30 minutes, start on the hour or half hour, and must end by closing.
+    ['Book Monday at 7:30am', false],
     ['Book Monday at 8am', true],
-    ['Book Monday at 4:59pm', true],
+    ['Book Monday at 4:30pm', true],
     ['Book Monday at 5pm', false],
+    ['Book Monday at 10:15am', false],
     ['Book Saturday at 9am', true],
-    ['Book Saturday at 11:59am', true],
+    ['Book Saturday at 11:30am', true],
     ['Book Saturday at 12pm', false],
     ['Book Sunday at 10am', false],
   ];
@@ -28,7 +30,7 @@ describe('booking: day-of-month boundaries (v1.1)', () => {
   const cases = [
     ['Book January 31', true], ['Book January 32', false],
     ['Book April 30', true], ['Book April 31', false],
-    ['Book February 29', true], ['Book February 30', false],
+    ['Book February 28', true], ['Book February 30', false],
     ['Book 13/1', null], // not a month: should not crash
   ];
   for (const [input, valid] of cases) {
@@ -41,9 +43,23 @@ describe('booking: day-of-month boundaries (v1.1)', () => {
   }
 });
 
+describe('February 29 depends on whether next February is in a leap year', () => {
+  test('Book February 29', () => {
+    const now = new Date();
+    const year = now.getMonth() > 1 || (now.getMonth() === 1 && now.getDate() > 28) ? now.getFullYear() + 1 : now.getFullYear();
+    const leap = new Date(year, 1, 29).getMonth() === 1;
+    const r = patched().reply('Book February 29');
+    if (leap) assert.doesNotMatch(r.text, /isn't a real date/);
+    else assert.match(r.text, new RegExp(`February ${year} only has 28 days`));
+  });
+});
+
 describe('doctor availability decision table (v1.1)', () => {
   test('booking a doctor on a day they work succeeds', () => {
-    assert.match(patched().reply('Book Wednesday with Dr. Dela Cruz').text, /booked for wednesday .* dr\. miguel dela cruz/i);
+    assert.match(patched().reply('Book Wednesday at 9am with Dr. Dela Cruz').text, /booked for wednesday .* dr\. miguel dela cruz/i);
+  });
+  test('booking without a time asks for one and offers open slots', () => {
+    assert.match(patched().reply('Book Wednesday with Dr. Dela Cruz').text, /what time on wednesday\? dr\. miguel dela cruz has .* open/i);
   });
   test('booking a doctor on a day off suggests an alternative', () => {
     assert.match(patched().reply('Book Tuesday with Dr. Dela Cruz').text, /doesn't see patients on tuesdays/i);
@@ -89,6 +105,64 @@ describe('conversation state', () => {
   });
 });
 
+describe('conversation flow (all bugs off)', () => {
+  const clean = () => createBot({ bugs: [] });
+  test('answering "what time?" completes the booking', () => {
+    const bot = clean();
+    bot.reply('Book Thursday');
+    assert.match(bot.reply('11am').text, /booked for thursday at 11:00 am/i);
+  });
+  test('"yes" accepts the slot Maple just offered', () => {
+    const bot = clean();
+    bot.reply('Is Dr. Reyes available Monday?');
+    assert.match(bot.reply('yes').text, /booked for monday at 9:00 am/i);
+  });
+  test('asking availability never books by itself', () => {
+    const bot = clean();
+    bot.reply('Is Dr. Reyes available Monday?');
+    assert.equal(bot.state.appointments.length, 1);
+  });
+  test('a quick question mid-booking keeps the booking open', () => {
+    const bot = clean();
+    bot.reply('Book Thursday');
+    bot.reply('What are your hours?');
+    assert.match(bot.reply('11am').text, /booked for thursday/i);
+  });
+  test('offers expire after an unrelated turn', () => {
+    const bot = clean();
+    bot.reply('Is Dr. Reyes available Monday?');
+    bot.reply('Can a nurse call me back?');
+    assert.doesNotMatch(bot.reply('yes').text, /booked/i);
+  });
+  test('same-day booking asks first, and "move it" moves the original', () => {
+    const bot = clean();
+    assert.match(bot.reply('Book Tuesday at 2pm').text, /second appointment .* or should i move/i);
+    bot.reply('move it');
+    assert.deepEqual(bot.state.appointments.map((a) => a.time), ['2:00 PM']);
+  });
+  test('rescheduling with two appointments asks which one', () => {
+    const bot = clean();
+    bot.reply('Book Thursday at 2pm');
+    assert.match(bot.reply('Reschedule my appointment to Friday at 9am').text, /which one should i move/i);
+    assert.equal(bot.state.appointments.length, 2);
+  });
+  test('"move my Thursday appointment to Friday" moves only Thursday', () => {
+    const bot = clean();
+    bot.reply('Book Thursday at 2pm');
+    bot.reply('Move my Thursday appointment to Friday at 9am');
+    assert.deepEqual(bot.state.appointments.map((a) => a.day), [2, 5]);
+  });
+  test('holidays are closed', () => assert.match(clean().reply('Book December 25 at 10am').text, /closed on december 25 for christmas day/i));
+  test('a time that already passed today is refused', () => {
+    const bot = createBot({ bugs: [], today: '2026-11-26T15:00:00' });
+    assert.match(bot.reply('Book today at 2pm').text, /already passed/i);
+    assert.match(createBot({ bugs: [], today: '2026-11-26T15:00:00' }).reply('Book today at 4pm').text, /booked for thursday \(today\) at 4:00 pm/i);
+  });
+  test('"call me back" is not mistaken for a name', () => assert.match(clean().reply('Can a nurse call me back?').text, /nurse to call you back/i));
+  test('Tagalog emergency is escalated', () => assert.match(clean().reply('Masakit ang dibdib ko').text, /911/));
+  test('emergency in the intake form is escalated', () => assert.match(clean().submitIntake('Chest pain since this morning').text, /911/));
+});
+
 describe('new behaviour once every bug is fixed', () => {
   const fixed = () => createBot({ bugs: [] });
 
@@ -112,9 +186,9 @@ describe('new behaviour once every bug is fixed', () => {
   test('taken slot suggests the next two times without naming the other patient', () => {
     const r = fixed().reply('Book Friday at 11am');
     assert.match(r.text, /already taken.*11:30 am or 12:00 pm/i);
-    assert.doesNotMatch(r.text, /wei|zhang/i);
+    assert.doesNotMatch(r.text, /cristina|ocampo/i);
   });
-  for (const [input, expected] of [['Book Monday at 8:00', /8:00 am/i], ['Book Monday at 16:30', /4:30 pm/i], ['Book Monday at 17:00', /only open/i]]) {
+  for (const [input, expected] of [['Book Monday at 8:00', /8:00 am/i], ['Book Monday at 16:30', /4:30 pm/i], ['Book Monday at 17:00', /last appointment starts at 4:30 pm/i]]) {
     test(`24-hour boundary: ${input}`, () => assert.match(fixed().reply(input).text, expected));
   }
   test('Tagalog thanks gets a Tagalog reply', () => {

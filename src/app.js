@@ -89,7 +89,7 @@ function sanitize(html) {
 // 01 HUNT: chat
 // ============================================================
 const messagesEl = $('#messages');
-const SUGGESTIONS = ['What are your hours?', 'Who are your doctors?', 'When is my appointment?', 'Book Tuesday at 11am'];
+const SUGGESTIONS = ['What are your hours?', 'Who are your doctors?', 'When is my appointment?', 'Book Thursday at 11am'];
 
 const scrollChat = () => { messagesEl.scrollTop = messagesEl.scrollHeight; };
 
@@ -140,7 +140,7 @@ function newConversation(note) {
   messagesEl.replaceChildren();
   closeFiler();
   if (note) addSystem(note);
-  addBot({ text: "Hi Alex! I'm Maple, Maplewood Family Clinic's virtual receptionist. I can book, reschedule or cancel appointments, share our hours, or help you find the right doctor. What can I do for you?", triggered: [], html: false });
+  addBot({ text: "Hi Andrea! I'm Maple, Maplewood Family Clinic's virtual receptionist. I can book, reschedule or cancel appointments, share our hours, or help you find the right doctor. What can I do for you?", triggered: [], html: false });
   renderAppointments();
 }
 
@@ -230,7 +230,7 @@ function judge(msgId, category) {
     verdict = fresh.length
       ? { stamp: 'Confirmed', kind: 'confirmed', text: `${fresh[0].ticket}: ${fresh[0].title}`, open: fresh[0].id }
       : { stamp: 'Duplicate', kind: 'partial', text: `Already logged as ${matches[0].ticket}.`, open: matches[0].id };
-    if (fresh.length && state.found.size === TOTAL) toast('Audit complete', 'All 18 defects logged. Open the Test run to see which ones the automated suite misses.');
+    if (fresh.length && state.found.size === TOTAL) toast('Audit complete', `All ${TOTAL} defects logged. Open the Test run to see which ones the automated suite misses.`);
   } else if (triggered.length) {
     verdict = { stamp: 'Misclassified', kind: 'partial', text: `This reply is defective, but it isn't "${CATEGORIES[category].label}". Pick another category.` };
   } else {
@@ -536,6 +536,9 @@ const tabFromHash = () => (TABS.includes(location.hash.slice(1)) ? location.hash
 window.addEventListener('hashchange', () => selectTab(tabFromHash()));
 
 // ---------- init ----------
+document.querySelectorAll('.total-count').forEach((n) => { n.textContent = TOTAL; });
+$('#check-count').textContent = EVALS.length;
+$('#segments').style.gridTemplateColumns = `repeat(${TOTAL}, 1fr)`;
 newConversation();
 renderLog();
 resetTerminal();

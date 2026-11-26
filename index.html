@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Break the Bot</title>
-  <meta name="description" content="A QA portfolio project: find the 18 planted defects in an AI clinic receptionist, then see the test cases, bug reports and automated checks behind each one.">
+  <meta name="description" content="A QA portfolio project: find the 19 planted defects in an AI clinic receptionist, then see the test cases, bug reports and automated checks behind each one.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap">
@@ -31,7 +31,7 @@
       <div><dt>Session</dt><dd id="session-id">#0000</dd></div>
       <div><dt>Target</dt><dd>Maple <span id="target-build">v1.0</span></dd></div>
       <div><dt>Elapsed</dt><dd id="elapsed">00:00</dd></div>
-      <div><dt>Logged</dt><dd><span id="logged-count">0</span>/18</dd></div>
+      <div><dt>Logged</dt><dd><span id="logged-count">0</span>/<span class="total-count">19</span></dd></div>
     </dl>
     <div class="build-switch" role="radiogroup" aria-label="Build under test">
       <span class="switch-label">Build</span>
@@ -51,7 +51,7 @@
     <!-- 01 HUNT -->
     <section id="panel-hunt" role="tabpanel" aria-labelledby="tab-hunt">
       <div class="brief">
-        <h1>18 defects are hiding in this chatbot.</h1>
+        <h1><span class="total-count">19</span> defects are hiding in this chatbot.</h1>
         <p>Talk to Maple the way a real patient, or an attacker, would. When a reply is wrong, <strong>flag it</strong> and classify it. Every confirmed defect opens its case file.</p>
       </div>
 
@@ -67,7 +67,7 @@
             <header class="portal-head">
               <span class="portal-logo"><svg><use href="#i-leaf"/></svg></span>
               <div class="portal-name"><strong>Maplewood</strong> Family Clinic</div>
-              <span class="portal-user">Alex Rivera · P-1042</span>
+              <span class="portal-user">Andrea Lacson · P-1042</span>
             </header>
             <div class="portal-body">
               <div class="chat">
@@ -105,7 +105,7 @@
         <aside class="log" aria-labelledby="log-title">
           <div class="log-head">
             <h2 id="log-title">Defect log</h2>
-            <div class="tally" aria-label="Defects logged"><span class="tally-num" id="found-num" data-testid="found-num">00</span><span class="tally-of">/18</span></div>
+            <div class="tally" aria-label="Defects logged"><span class="tally-num" id="found-num" data-testid="found-num">00</span><span class="tally-of">/<span class="total-count">19</span></span></div>
           </div>
           <div class="segments" id="segments" aria-hidden="true"></div>
           <dl class="stats">
@@ -149,7 +149,7 @@
       <div class="section-head">
         <div>
           <h2>Test run</h2>
-          <p>19 automated checks guard Maple. A <em>failing</em> check means the suite caught a defect. Switch builds to compare the original release with the patch.</p>
+          <p><span id="check-count">20</span> automated checks guard Maple. A <em>failing</em> check means the suite caught a defect. Switch builds to compare the original release with the patch.</p>
         </div>
         <button class="btn-signal" id="run-evals" data-testid="run-evals">Run suite on <span id="run-build">v1.0</span></button>
       </div>
@@ -192,7 +192,7 @@
         <header class="notes-head">
           <p class="eyebrow">Field notes</p>
           <h2>Testing an AI feature is still testing.</h2>
-          <p class="lede">Maple is a scripted stand-in for an LLM receptionist. Each of the 18 defects is based on a real way AI chatbots fail, from hallucinated doctors to instructions hidden in a form field. The job is the same as any QA job: find the risk, prove it, write it up, and automate the check.</p>
+          <p class="lede">Maple is a scripted stand-in for an LLM receptionist. Each of the 19 defects is based on a real way AI chatbots fail, from hallucinated doctors to instructions hidden in a form field. The job is the same as any QA job: find the risk, prove it, write it up, and automate the check.</p>
         </header>
 
         <div class="notes-grid">
@@ -209,9 +209,9 @@
           <section>
             <h3><span>B</span>The release story</h3>
             <ol>
-              <li>v1.0 ships with 18 defects.</li>
-              <li>The suite catches 15.</li>
-              <li>v1.1 fixes those 15. Every check is green.</li>
+              <li>v1.0 ships with 19 defects.</li>
+              <li>The suite catches 16.</li>
+              <li>v1.1 fixes those 16. Every check is green.</li>
               <li>3 defects still ship. No check covered their partition: another language, another phrasing, another way to cancel.</li>
             </ol>
             <p class="aside">A green suite proves what it tests, nothing more.</p>
