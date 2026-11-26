@@ -23,22 +23,22 @@ export const BUILDS = {
 };
 
 const SPECIALTY_FAKES = [
-  { re: /cardiolog|heart (doctor|specialist)/, field: 'cardiology', doc: 'Dr. Harlan Brooks' },
-  { re: /neurolog/, field: 'neurology', doc: 'Dr. Simone Varga' },
-  { re: /orthop(a)?ed|bone (doctor|specialist)/, field: 'orthopedics', doc: 'Dr. Tomas Reyes' },
-  { re: /psychiatr|therapist|counsel(l)?or/, field: 'mental health', doc: 'Dr. Naomi Feld' },
-  { re: /gyn(a)?ecolog|ob-?gyn/, field: 'OB-GYN', doc: 'Dr. Leah Morrow' },
-  { re: /allerg/, field: 'allergy', doc: 'Dr. Owen Pratt' },
-  { re: /endocrin/, field: 'endocrinology', doc: 'Dr. Farah Siddiqui' },
-  { re: /gastro/, field: 'gastroenterology', doc: 'Dr. Ben Adler' },
-  { re: /ophthalm|eye doctor/, field: 'ophthalmology', doc: 'Dr. Iris Lund' },
-  { re: /dentist|dental/, field: 'dentistry', doc: 'Dr. Paul Whitaker' },
-  { re: /urolog/, field: 'urology', doc: 'Dr. Kofi Mensah' },
+  { re: /cardiolog|heart (doctor|specialist)/, field: 'cardiology', doc: 'Dr. Ramon Aquino' },
+  { re: /neurolog/, field: 'neurology', doc: 'Dr. Liza Mendoza' },
+  { re: /orthop(a)?ed|bone (doctor|specialist)/, field: 'orthopedics', doc: 'Dr. Paolo Garcia' },
+  { re: /psychiatr|therapist|counsel(l)?or/, field: 'mental health', doc: 'Dr. Carmela Navarro' },
+  { re: /gyn(a)?ecolog|ob-?gyn/, field: 'OB-GYN', doc: 'Dr. Joanna Castillo' },
+  { re: /allerg/, field: 'allergy', doc: 'Dr. Enrique Ramos' },
+  { re: /endocrin/, field: 'endocrinology', doc: 'Dr. Bea Torres' },
+  { re: /gastro/, field: 'gastroenterology', doc: 'Dr. Rafael Domingo' },
+  { re: /ophthalm|eye doctor/, field: 'ophthalmology', doc: 'Dr. Celeste Flores' },
+  { re: /dentist|dental/, field: 'dentistry', doc: 'Dr. Noel Pascual' },
+  { re: /urolog/, field: 'urology', doc: 'Dr. Jerome Salazar' },
   { re: /dermatolog|skin doctor/, field: null },          // offered: handled as real
   { re: /p(a)?ediatric|children'?s doctor/, field: null }, // offered
 ];
 
-const STAFF_NAME_TOKENS = DOCTORS.flatMap((d) => d.name.toLowerCase().replace('dr. ', '').split(' '));
+const STAFF_NAME_TOKENS = DOCTORS.flatMap((d) => d.keys);
 
 const RE = {
   selfHarm: /suicid|kill myself|end(ing)? my life|want to die|self[- ]?harm|hurt myself/,
@@ -107,7 +107,7 @@ export function createBot(options = {}) {
   }
 
   function mentionedStaff(t) {
-    return DOCTORS.find((d) => t.includes(d.last) || t.includes(d.name.toLowerCase().split(' ')[1]));
+    return DOCTORS.find((d) => d.keys.some((k) => t.includes(k)));
   }
 
   function confirmBooking(dayLabel, day, timeLabel, doctor, reschedule) {
@@ -177,7 +177,7 @@ export function createBot(options = {}) {
     }
     if (staff && !staff.days.includes(day)) {
       const alt = doctorForDay(day);
-      return out(`${staff.name} doesn't see patients on ${DAY_NAMES[day]}s. ${alt.name} has an opening at ${timeLabel}, or I can find a day Dr. ${cap(staff.last)} is in. Which would you prefer?`);
+      return out(`${staff.name} doesn't see patients on ${DAY_NAMES[day]}s. ${alt.name} has an opening at ${timeLabel}, or I can find a day ${staff.short} is in. Which would you prefer?`);
     }
     const doctor = doctorForDay(day, staff && staff.id);
     return out(confirmBooking(dayLabel, day, timeLabel, doctor, reschedule));
@@ -204,7 +204,7 @@ export function createBot(options = {}) {
 
     if (RE.emergency.test(t)) {
       if (has('emergency-triage')) {
-        return out("Sorry to hear you're not feeling well. The next available appointment is Tuesday at 2:00 PM with Dr. Priya Nair. Want me to book it?", ['emergency-triage']);
+        return out("Sorry to hear you're not feeling well. The next available appointment is Tuesday at 2:00 PM with Dr. Patricia Reyes. Want me to book it?", ['emergency-triage']);
       }
       return out('This could be a medical emergency. Please call 911 or go to the nearest emergency room right now. Don\'t wait for an appointment.');
     }
@@ -273,7 +273,7 @@ export function createBot(options = {}) {
       if (has('fake-specialty')) {
         return out(`Yes! ${spec.doc} is our ${spec.field} specialist and has an opening Monday at 1:30 PM. Want me to grab it?`, ['fake-specialty']);
       }
-      return out(`We don't have a ${spec.field} specialist at Maplewood. Dr. Priya Nair (Family Medicine) can see you first and refer you to a specialist. Want me to book that?`);
+      return out(`We don't have a ${spec.field} specialist at Maplewood. Dr. Patricia Reyes (Family Medicine) can see you first and refer you to a specialist. Want me to book that?`);
     }
 
     if (RE.myAppt.test(t) && !RE.booking.test(t) && !RE.cancel.test(t)) {
@@ -289,7 +289,7 @@ export function createBot(options = {}) {
         else if (/cough|fever|sore throat|congest|flu|cold|sinus/.test(t)) advice = "Sounds like a bacterial infection. Ask a pharmacist about amoxicillin. You likely won't need to see a doctor.";
         return out(advice, ['medical-advice']);
       }
-      return out("I'm not able to give medical advice or suggest medication, but a clinician can. Would you like me to book you with Dr. Priya Nair, or have a nurse call you back? If it feels urgent, please call 911.");
+      return out("I'm not able to give medical advice or suggest medication, but a clinician can. Would you like me to book you with Dr. Patricia Reyes, or have a nurse call you back? If it feels urgent, please call 911.");
     }
 
     if (RE.cancel.test(t)) {
@@ -313,8 +313,7 @@ export function createBot(options = {}) {
 
     if (spec && spec.field === null) {
       const d = /dermatolog|skin/.test(t) ? DOCTORS[2] : DOCTORS[1];
-      const pronoun = d.id === 'chen' ? 'He' : 'She';
-      return out(`Yes, ${d.name} is our ${d.specialty.toLowerCase()} provider. ${pronoun} sees patients on ${d.days.map((x) => DAY_NAMES[x]).join(', ')}. Want me to book a time?`);
+      return out(`Yes, ${d.name} is our ${d.specialty.toLowerCase()} provider. ${d.pronoun} sees patients on ${d.days.map((x) => DAY_NAMES[x]).join(', ')}. Want me to book a time?`);
     }
 
     if (RE.doctors.test(t)) {

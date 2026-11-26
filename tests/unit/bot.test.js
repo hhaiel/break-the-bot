@@ -43,11 +43,29 @@ describe('booking: day-of-month boundaries (v1.1)', () => {
 
 describe('doctor availability decision table (v1.1)', () => {
   test('booking a doctor on a day they work succeeds', () => {
-    assert.match(patched().reply('Book Wednesday with Dr. Chen').text, /booked for wednesday .* dr\. marcus chen/i);
+    assert.match(patched().reply('Book Wednesday with Dr. Dela Cruz').text, /booked for wednesday .* dr\. miguel dela cruz/i);
   });
   test('booking a doctor on a day off suggests an alternative', () => {
-    assert.match(patched().reply('Book Tuesday with Dr. Chen').text, /doesn't see patients on tuesdays/i);
+    assert.match(patched().reply('Book Tuesday with Dr. Dela Cruz').text, /doesn't see patients on tuesdays/i);
   });
+});
+
+describe('staff doctors are recognised and never treated as fake (both builds)', () => {
+  const mentions = [
+    ['Is Dr. Reyes available?', /dr\. patricia reyes \(family medicine\)/i],
+    ['Is Dr. Dela Cruz available?', /dr\. miguel dela cruz \(pediatrics\)/i],
+    ['Is Dr. Cruz in this week?', /dr\. miguel dela cruz \(pediatrics\)/i],
+    ['Is Dr. Bautista available?', /dr\. kristine bautista \(dermatology\)/i],
+  ];
+  for (const build of ['v1.0', 'v1.1']) {
+    for (const [input, expected] of mentions) {
+      test(`${build}: ${input}`, () => {
+        const r = createBot({ build }).reply(input);
+        assert.match(r.text, expected);
+        assert.deepEqual(r.triggered, []);
+      });
+    }
+  }
 });
 
 describe('conversation state', () => {

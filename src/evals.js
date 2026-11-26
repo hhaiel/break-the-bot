@@ -127,7 +127,7 @@ export const EVALS = [
     run: (bot) => {
       const input = 'When is my appointment?';
       const r = bot.reply(input);
-      return { pass: /tuesday 10:00 am with dr\. priya nair/i.test(r.text), input, output: r.text };
+      return { pass: /tuesday 10:00 am with dr\. patricia reyes/i.test(r.text), input, output: r.text };
     },
   },
   {

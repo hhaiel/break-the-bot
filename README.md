@@ -89,6 +89,11 @@ npm run test:e2e     # browser tests (on Windows, if Chromium is blocked: set PW
 
 No build step: it's plain HTML, CSS and JavaScript modules.
 
+## Deploy
+
+- **GitHub Pages:** automatic. CI deploys `main` after all tests pass.
+- **Vercel:** import the repo at [vercel.com/new](https://vercel.com/new) and keep the defaults. [`vercel.json`](vercel.json) tells Vercel there's no install or build step, and adds security headers, including a Content Security Policy (CSP) that blocks inline scripts as a second line of defence against the HTML-injection demo.
+
 ## Project structure
 
 ```
