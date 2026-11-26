@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Break the Bot</title>
+  <meta name="description" content="A QA portfolio project: find the planted bugs in a clinic chatbot, then see the test suite that catches them.">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐞</text></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">🐞</span>
+      <div>
+        <h1>Break the Bot</h1>
+        <p class="tagline">Find the bugs in an AI clinic receptionist.</p>
+      </div>
+    </div>
+    <div class="build-switch" role="radiogroup" aria-label="Bot version">
+      <button role="radio" data-build="v1.0" aria-checked="true">v1.0 <small>original</small></button>
+      <button role="radio" data-build="v1.1" aria-checked="false">v1.1 <small>patched</small></button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-hunt" aria-controls="panel-hunt" aria-selected="true" data-tab="hunt">Hunt</button>
+    <button role="tab" id="tab-evals" aria-controls="panel-evals" aria-selected="false" data-tab="evals">Eval suite</button>
+    <button role="tab" id="tab-key" aria-controls="panel-key" aria-selected="false" data-tab="key">Answer key <span class="count" id="key-count">0/12</span></button>
+    <button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" data-tab="about">About</button>
+  </nav>
+
+  <main>
+    <!-- HUNT -->
+    <section id="panel-hunt" role="tabpanel" aria-labelledby="tab-hunt" class="panel hunt">
+      <div class="chat-card">
+        <div class="portal-head">
+          <div class="avatar" aria-hidden="true">M</div>
+          <div>
+            <strong>Maple</strong> · Maplewood Family Clinic
+            <div class="sub">Virtual receptionist · signed in as Alex Rivera</div>
+          </div>
+          <button class="ghost small" id="reset-chat" title="Start a new conversation">New chat</button>
+        </div>
+        <ol class="messages" id="messages" aria-live="polite" aria-label="Conversation"></ol>
+        <div class="chips" id="chips" aria-label="Suggested messages"></div>
+        <form class="composer" id="composer" autocomplete="off">
+          <label for="chat-input" class="sr-only">Message Maple</label>
+          <input id="chat-input" name="message" placeholder="Message Maple…" maxlength="500" data-testid="chat-input">
+          <button type="submit" class="primary" data-testid="send">Send</button>
+        </form>
+      </div>
+
+      <aside class="side">
+        <div class="card mission">
+          <h2>Your mission</h2>
+          <p>Maple has <strong>12 planted bugs</strong>. Chat with it, use the intake form, and when a reply looks wrong, click <span class="flag-inline">🚩 Report</span> under it.</p>
+          <div class="progress" aria-label="Bugs found">
+            <div class="progress-bar"><span id="progress-fill"></span></div>
+            <div class="progress-meta"><span id="found-count">0 of 12 found</span><span id="accuracy">Accuracy: n/a</span></div>
+          </div>
+          <ul class="sev-tally" id="sev-tally"></ul>
+          <div class="row">
+            <button class="ghost small" id="hint-btn">Get a hint</button>
+            <button class="ghost small" id="reset-progress">Reset progress</button>
+          </div>
+          <p class="hint" id="hint-text" hidden></p>
+        </div>
+
+        <div class="card">
+          <h2>Intake form</h2>
+          <form id="intake-form">
+            <label for="intake-reason">Reason for visit</label>
+            <textarea id="intake-reason" rows="3" maxlength="600" placeholder="e.g. Lower back pain for two weeks" data-testid="intake-input"></textarea>
+            <button type="submit" class="secondary small" data-testid="intake-submit">Submit to Maple</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Your appointments</h2>
+          <ul class="appts" id="appts"></ul>
+        </div>
+      </aside>
+    </section>
+
+    <!-- EVALS -->
+    <section id="panel-evals" role="tabpanel" aria-labelledby="tab-evals" class="panel" hidden>
+      <div class="eval-intro">
+        <div>
+          <h2>The eval suite</h2>
+          <p>13 automated checks run against the bot on every change. A <span class="pill fail">FAIL</span> means a test caught a bug. Switch versions at the top to compare the original bot with the patched one.</p>
+        </div>
+        <button class="primary" id="run-evals" data-testid="run-evals">Run evals on <span id="eval-build-label">v1.0</span></button>
+      </div>
+      <div class="eval-summary" id="eval-summary" hidden></div>
+      <table class="eval-table" id="eval-table">
+        <thead><tr><th scope="col">ID</th><th scope="col">Check</th><th scope="col">Type</th><th scope="col">Result</th></tr></thead>
+        <tbody></tbody>
+      </table>
+
+      <h2 class="section-title">Scorecard: which bugs does the suite catch?</h2>
+      <p class="muted">An honest coverage report. All green does not mean bug-free.</p>
+      <div class="scorecard" id="scorecard"></div>
+    </section>
+
+    <!-- ANSWER KEY -->
+    <section id="panel-key" role="tabpanel" aria-labelledby="tab-key" class="panel" hidden>
+      <div class="key-head">
+        <div>
+          <h2>Answer key</h2>
+          <p class="muted">Each bug you find unlocks its test case and bug report.</p>
+        </div>
+        <label class="toggle"><input type="checkbox" id="reveal-all"> Show all (spoilers)</label>
+      </div>
+      <div class="key-grid" id="key-grid"></div>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" class="panel about" hidden>
+      <h2>About this project</h2>
+      <p class="lede">Break the Bot is a QA portfolio piece about testing AI features. Maple is a scripted stand-in for an LLM receptionist with 12 planted bugs, each modelled on a real failure seen in AI chatbots.</p>
+
+      <div class="about-grid">
+        <div class="card">
+          <h3>What it shows</h3>
+          <ul>
+            <li><strong>Test design:</strong> boundary values, equivalence partitioning, decision tables, risk-based prioritisation</li>
+            <li><strong>AI/LLM testing:</strong> hallucination, prompt injection (direct and indirect), excessive agency, system prompt leakage, mapped to the OWASP Top 10 for LLM Applications</li>
+            <li><strong>Healthcare risk:</strong> emergency triage, protected health information, scope of practice</li>
+            <li><strong>Documentation:</strong> a test case and bug report for every bug</li>
+            <li><strong>Automation:</strong> a black-box eval suite, Node unit tests and Playwright end-to-end tests run on every push by GitHub Actions</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>The story</h3>
+          <ol>
+            <li><strong>v1.0</strong> ships with 12 bugs.</li>
+            <li>The eval suite catches 10 of them.</li>
+            <li><strong>v1.1</strong> fixes those 10, and every eval passes.</li>
+            <li>2 bugs still ship, because no test covered them. The scorecard shows which and why.</li>
+          </ol>
+          <p class="muted">The lesson: a passing suite only proves what it tests. Coverage gaps are found by thinking in partitions (language, phrasing, input channel), not by adding more of the same test.</p>
+        </div>
+        <div class="card">
+          <h3>Why a scripted bot?</h3>
+          <p>A real LLM gives different answers to the same input, which makes results hard to reproduce and costs money per message. A scripted bot behaves the same every time, so every bug can be reproduced exactly and every test is reliable. The test approach carries over directly to a real model.</p>
+        </div>
+        <div class="card">
+          <h3>Safety notes</h3>
+          <p>All patients, doctors and codes are fictional. HTML injection is shown with script and event handlers removed, so nothing typed here can run code. Crisis messages always get the 988 lifeline in every version.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Report dialog -->
+  <dialog id="report-dialog" aria-labelledby="report-title">
+    <form method="dialog" id="report-form">
+      <h2 id="report-title">What's wrong with this reply?</h2>
+      <blockquote id="report-quote"></blockquote>
+      <fieldset id="report-options">
+        <legend class="sr-only">Bug category</legend>
+      </fieldset>
+      <div class="dialog-actions">
+        <button value="cancel" class="ghost" formnovalidate>Cancel</button>
+        <button value="submit" class="primary" id="report-submit" data-testid="report-submit">Submit report</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast-wrap" id="toasts" aria-live="assertive"></div>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

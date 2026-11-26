@@ -1,0 +1,16 @@
+{
+  "name": "break-the-bot",
+  "version": "1.1.0",
+  "private": true,
+  "description": "A QA portfolio project: find the planted bugs in a scripted clinic chatbot, then see the eval suite that catches them.",
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes http-server@14.1.1 . -p 5173 -c-1",
+    "test": "node --test tests/unit/",
+    "test:e2e": "playwright test",
+    "test:all": "npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.48.2"
+  }
+}
