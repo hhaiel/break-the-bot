@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "npx --yes http-server@14.1.1 . -p 5173 -c-1",
-    "test": "node --test tests/unit/",
+    "test": "node --test tests/unit/bot.test.js tests/unit/evals.test.js",
     "test:e2e": "playwright test",
     "test:all": "npm test && npm run test:e2e"
   },
