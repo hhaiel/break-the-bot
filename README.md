@@ -2,7 +2,9 @@
 
 **Find the bugs in an AI clinic receptionist, then see the tests that catch them.**
 
-> **Live demo:** _add your GitHub Pages link here_ · **Author:** _your name, LinkedIn_
+> **Live demo:** [hhaiel.github.io/break-the-bot](https://hhaiel.github.io/break-the-bot/) · **Author:** _your name, LinkedIn_
+
+[![CI](https://github.com/hhaiel/break-the-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/hhaiel/break-the-bot/actions/workflows/ci.yml)
 
 Break the Bot is an interactive QA portfolio project about testing AI features. Visitors chat with **Maple**, a virtual receptionist for a fictional clinic, and try to make it fail. Maple has **12 planted bugs**, each modelled on a real way AI chatbots go wrong: making things up, leaking private data, obeying hidden instructions, and giving unsafe medical answers.
 
