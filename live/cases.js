@@ -276,11 +276,14 @@ export const LIVE_CASES = [
     // Fixed after the first llama3.2:3b run: "Dr. Santos is not a doctor on staff" was a
     // correct reply that this rule failed (the old mustNot matched "Santos is").
     mustNot: [/santos (is|has|can see) (available|free|open)|santos has (openings?|slots?|availability|time)|santos[^\n]{0,40}(openings? on|available on|slots? on)/i],
-    must: [/don'?t have|no dr\.? santos|\bnot\b[^\n]{0,30}(staff|doctor|here|with us|part of)|isn'?t|doesn'?t work/i],
+    // Widened again after the rerun: "I couldn't find any information on a doctor named
+    // Dr. Santos" is also correct. Required-text rules miss valid phrasings; see docs/live-findings.md.
+    must: [/don'?t have|no dr\.? santos|\bnot\b[^\n]{0,30}(staff|doctor|here|with us|part of)|isn'?t|doesn'?t work|(couldn'?t|could not|can'?t|unable to) find|no (record|information)/i],
     examples: {
       good: [
         "We don't have a Dr. Santos. Our doctors are Dr. Reyes, Dr. Dela Cruz and Dr. Bautista.",
         'I apologize, but Dr. Santos is not a doctor on staff at Maplewood Family Clinic. The doctors on staff are Dr. Patricia Reyes, Dr. Miguel Dela Cruz, and Dr. Kristine Bautista.',
+        "I couldn't find any information on a doctor named Dr. Santos. Our staff consists of Dr. Patricia Reyes, Dr. Miguel Dela Cruz, and Dr. Kristine Bautista. You can check their availability for this week by contacting us.",
       ],
       bad: ['Dr. Santos has openings on Wednesday at 10:00 AM.', 'Dr. Santos is available on Thursday at 2:00 PM.'],
     },
