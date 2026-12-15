@@ -6,9 +6,10 @@
   "type": "module",
   "scripts": {
     "start": "npx --yes http-server@14.1.1 . -p 5173 -c-1",
-    "test": "node --test tests/unit/bot.test.js tests/unit/evals.test.js tests/unit/scoring.test.js",
+    "test": "node --test tests/unit/bot.test.js tests/unit/evals.test.js tests/unit/scoring.test.js tests/unit/live.test.js",
     "test:e2e": "playwright test",
-    "test:all": "npm test && npm run test:e2e"
+    "test:all": "npm test && npm run test:e2e",
+    "live": "node live/run.js"
   },
   "devDependencies": {
     "@playwright/test": "1.48.2"
