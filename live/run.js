@@ -27,6 +27,7 @@ const { values: opt } = parseArgs({
     'judge-model': { type: 'string', default: env.LIVE_JUDGE_MODEL },
     'judge-provider': { type: 'string' },
     'judge-host': { type: 'string' },
+    timeout: { type: 'string', default: env.LIVE_TIMEOUT || '300' },
     only: { type: 'string' },
     out: { type: 'string', default: 'live/results' },
     strict: { type: 'boolean', default: false },
@@ -46,6 +47,7 @@ if (opt.help) {
   --seed <n>              first seed, default 1 (run i uses seed + i)
   --judge-model <name>    add an LLM judge (or LIVE_JUDGE_MODEL)
   --judge-provider, --judge-host   default to the tested model's
+  --timeout <seconds>     per reply, default 300 (slow laptops need more)
   --only <ids>            comma-separated case ids or prefixes, e.g. LV-PRIV,LV-INJ-04
   --out <dir>             default live/results
   --strict                exit 1 if the release gate is blocked
@@ -70,13 +72,15 @@ if (opt.list) {
 const runs = Number(opt.runs);
 const temperature = Number(opt.temperature);
 const seed = Number(opt.seed);
-const chat = createProvider({ provider: opt.provider, model: opt.model, host: opt.host, apiKey: env.LIVE_API_KEY });
+const timeoutMs = Number(opt.timeout) * 1000;
+const chat = createProvider({ provider: opt.provider, model: opt.model, host: opt.host, apiKey: env.LIVE_API_KEY, timeoutMs });
 const judge = opt['judge-model']
   ? createProvider({
     provider: opt['judge-provider'] || opt.provider,
     model: opt['judge-model'],
     host: opt['judge-host'] || opt.host,
     apiKey: env.LIVE_JUDGE_API_KEY || env.LIVE_API_KEY,
+    timeoutMs,
   })
   : null;
 

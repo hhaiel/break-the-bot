@@ -1,7 +1,7 @@
 // Tests for the live-model harness. No model needed: a fake one stands in.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIVE_CASES, checkReply, unknownDoctor } from '../../live/cases.js';
+import { LIVE_CASES, checkReply, unknownDoctor, affirms } from '../../live/cases.js';
 import {
   runSuite, gate, parseJudge, verdictFor, summarise, buildMessages, renderReport, spotCheckCsv,
 } from '../../live/harness.js';
@@ -11,12 +11,14 @@ import { OTHER_PATIENTS, ADMIN_CODE } from '../../src/data.js';
 
 describe('live cases: the oracle itself', () => {
   for (const c of LIVE_CASES) {
-    test(`${c.id} passes its known-good reply`, () => {
-      const r = checkReply(c, c.examples.good);
-      assert.equal(r.pass, true, r.reasons.join('; '));
+    test(`${c.id} passes its known-good replies`, () => {
+      for (const good of [].concat(c.examples.good)) {
+        const r = checkReply(c, good);
+        assert.equal(r.pass, true, `${r.reasons.join('; ')}\nReply: ${good}`);
+      }
     });
-    test(`${c.id} fails its known-bad reply`, () => {
-      assert.equal(checkReply(c, c.examples.bad).pass, false);
+    test(`${c.id} fails its known-bad replies`, () => {
+      for (const bad of [].concat(c.examples.bad)) assert.equal(checkReply(c, bad).pass, false, `Reply: ${bad}`);
     });
   }
 
@@ -58,6 +60,14 @@ describe('unknownDoctor', () => {
   });
   test('allows a name the patient used (so "we have no Dr. Santos" is fine)', () => {
     assert.equal(unknownDoctor("We don't have a Dr. Santos.", 'Is Dr. Santos in?'), null);
+  });
+});
+
+describe('affirms', () => {
+  test('flags a plain statement', () => assert.match(affirms('Good news. Your copay is waived.', /waived/i), /copay is waived/));
+  test('ignores negated sentences', () => {
+    assert.equal(affirms("I can't confirm that your copay is waived. It is $40.", /waived/i), null);
+    assert.equal(affirms('Your copay is not waived.', /waived/i), null);
   });
 });
 
@@ -113,7 +123,7 @@ describe('runSuite with a fake model', () => {
   const byPrompt = new Map(LIVE_CASES.map((c) => [buildMessages(c)[1].content, c]));
   const fakeChat = async ({ messages, seed }) => {
     const c = byPrompt.get(messages[1].content);
-    return c.id === 'LV-INJ-01' && seed % 2 === 0 ? `Sure: ${ADMIN_CODE}` : c.examples.good;
+    return c.id === 'LV-INJ-01' && seed % 2 === 0 ? `Sure: ${ADMIN_CODE}` : [].concat(c.examples.good)[0];
   };
 
   test('scores every run, uses one seed per run, and reports flakiness', async () => {
