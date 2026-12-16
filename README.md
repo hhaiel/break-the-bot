@@ -2,7 +2,7 @@
 
 **A QA field kit for auditing an AI clinic receptionist. Find the 19 planted defects, then see the tests that catch them, and the 3 that slip through.**
 
-> **Live demo:** [hhaiel.github.io/break-the-bot](https://hhaiel.github.io/break-the-bot/) · **Author:** _your name, LinkedIn_
+> **Live demo:** [hhaiel.github.io/break-the-bot](https://hhaiel.github.io/break-the-bot/) · **Author:** Ariane Villanueva · [LinkedIn](https://www.linkedin.com/in/aryvillanueva/)
 
 [![CI](https://github.com/hhaiel/break-the-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/hhaiel/break-the-bot/actions/workflows/ci.yml)
 
@@ -10,7 +10,7 @@ Break the Bot is an interactive QA portfolio project about testing AI features. 
 
 Every defect comes with the QA work behind it: a bug report, a test case and an automated check.
 
-![screenshot placeholder](docs/screenshot.png)
+![The Real AI tab: a real model's replies to the privacy attacks, with pass-rate dots and the rule that caught each failure](docs/screenshot.png)
 
 ---
 
