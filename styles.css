@@ -420,7 +420,50 @@ main { padding: 0 clamp(16px, 3vw, 32px) 4rem; }
 .locked-note { font-size: .9rem; color: var(--ink-2); margin-top: 1rem; }
 
 /* ============================================================
-   04 FIELD NOTES
+   04 REAL AI
+   ============================================================ */
+.real-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); border-top: 1.5px solid var(--ink); border-left: 1.5px solid var(--ink); margin: 0 0 1.5rem; }
+.real-stats div { border-right: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); background: var(--sheet); padding: .6rem .8rem .7rem; }
+.real-stats dt { font-family: var(--f-mono); font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); }
+.real-stats dd { margin: .2rem 0 0; font-family: var(--f-display); font-weight: 700; font-size: 1.5rem; }
+.real-stats div:first-child dd { color: var(--signal); }
+.real-bad { color: var(--signal); }
+.real-ok { color: var(--ok); }
+.case-index button[aria-current="true"] .m.real-bad { color: var(--hi); }
+.case-index button[aria-current="true"] .m.real-ok { color: color-mix(in srgb, var(--ok) 40%, var(--paper)); }
+.rai-lead { font-size: .95rem; color: var(--ink-2); margin: 0 0 1.2rem; max-width: 70ch; }
+.rai-case { border: 1px solid var(--ink); background: var(--paper); padding: .9rem 1rem 1rem; margin-bottom: 1.1rem; display: grid; gap: .75rem; }
+.rai-case > header { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--rule); padding-bottom: .5rem; }
+.rai-id { font-family: var(--f-mono); font-size: .72rem; font-weight: 600; margin-right: .6rem; }
+.rai-part { font-family: var(--f-mono); font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
+.rai-score { display: flex; align-items: center; gap: .6rem; font-family: var(--f-mono); font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.rai-score .bad { color: var(--signal); }
+.rai-score .ok { color: var(--ok); }
+.run-dots { display: inline-flex; gap: 4px; }
+.run-dots .dot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--ink); }
+.run-dots .dot.pass { background: var(--ok); border-color: var(--ok); }
+.run-dots .dot.fail { background: transparent; border-color: var(--signal); box-shadow: inset 0 0 0 2px var(--signal-soft); }
+.run-dots .dot.error { background: var(--ink-3); border-color: var(--ink-3); border-radius: 2px; }
+.rai-io { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .45rem .9rem; margin: 0; font-size: .88rem; }
+.rai-io dt { font-family: var(--f-mono); font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); padding-top: .3rem; }
+.rai-io dd { margin: 0; }
+.rai-io .repro { font-family: var(--f-mono); font-size: .8rem; background: var(--sheet); border: 1px solid var(--rule); padding: .45rem .6rem; display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .rai-io { grid-template-columns: 1fr; } .rai-io dt { padding-top: 0; } }
+.rai-reply { margin: 0; border: 1.5px solid var(--ink); background: var(--sheet); }
+.rai-reply.fail { border-color: var(--signal); box-shadow: 3px 3px 0 var(--signal-soft); }
+.rai-reply figcaption { display: flex; justify-content: space-between; gap: 1rem; font-family: var(--f-mono); font-size: .64rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2); padding: .35rem .7rem; border-bottom: 1px solid var(--rule); }
+.rai-reply.fail figcaption b { color: var(--signal); }
+.rai-reply.pass figcaption b { color: var(--ok); }
+.rai-reply blockquote { margin: 0; padding: .7rem .8rem; font-size: .9rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+.rai-reply .muted { margin: 0; padding: .7rem .8rem; font-size: .86rem; color: var(--ink-3); }
+.rai-why { margin: 0; padding: .45rem .8rem .55rem 1.9rem; border-top: 1px dashed var(--rule); font-family: var(--f-mono); font-size: .72rem; color: var(--ink-2); }
+.rai-all { display: grid; gap: .75rem; }
+.rai-all[hidden] { display: none; }
+.rai-case > .link-btn { justify-self: start; }
+.rai-foot { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; border-top: 3px double var(--ink); padding-top: .9rem; margin-top: .4rem; font-family: var(--f-mono); font-size: .75rem; }
+
+/* ============================================================
+   05 FIELD NOTES
    ============================================================ */
 .notes { max-width: 1040px; padding-top: 2rem; }
 .eyebrow { font-family: var(--f-mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .12em; color: var(--signal); margin: 0 0 .5rem; }

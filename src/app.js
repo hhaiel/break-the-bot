@@ -1,6 +1,7 @@
 import { createBot, BUILDS } from './bot.js';
 import { VULNS, VULN_BY_ID, CATEGORIES } from './vulns.js';
 import { runEvals, EVALS } from './evals.js';
+import { REAL_AI } from './real-ai-data.js';
 
 const STORAGE_KEY = 'break-the-bot:progress:v2';
 const TOTAL = VULNS.length;
@@ -52,6 +53,7 @@ const state = {
   hintCursor: 0,
   revealAll: false,
   currentCase: null,
+  realCurrent: null,
   lastRun: null,
   started: Date.now(),
 };
@@ -255,6 +257,7 @@ function judge(msgId, category) {
   save();
   renderLog();
   renderCases();
+  renderReal();
 }
 
 // Click the verdict overlay (outside its button) to dismiss it.
@@ -318,6 +321,7 @@ $('#reset-progress').addEventListener('click', () => {
   newConversation('Defect log cleared. New conversation started.');
   renderLog();
   renderCases();
+  renderReal();
 });
 
 // ---------- build switch ----------
@@ -336,6 +340,7 @@ function setBuild(build) {
   renderMatrix();
   renderLog();
   renderCases();
+  renderReal();
 }
 
 // ============================================================
@@ -488,7 +493,20 @@ function renderDoc(v) {
         el('ol', {}, ...tc.steps.map((s) => el('li', { text: s })))),
       el('section', { class: 'doc-sec full' }, v.evalId
         ? el('div', { class: 'callout ok' }, el('b', { text: `Covered by ${v.evalId}` }), 'The check fails on v1.0 and passes on v1.1.')
-        : el('div', { class: 'callout gap' }, el('b', { text: 'Coverage gap' }), v.gapReason))));
+        : el('div', { class: 'callout gap' }, el('b', { text: 'Coverage gap' }), v.gapReason)),
+      realCallout(v)));
+}
+
+function realCallout(v) {
+  const s = realStatus(v.id);
+  if (!s.cases.length) return null;
+  return el('section', { class: 'doc-sec full' },
+    el('div', { class: `callout ${s.reproduced ? 'gap' : 'ok'}` },
+      el('b', { text: `Real AI: ${s.reproduced ? 'reproduced' : 'held up'}` }),
+      s.reproduced
+        ? `${REAL_AI.model} made this mistake on its own in ${s.failingCases} of ${s.cases.length} test messages. `
+        : `${REAL_AI.model} passed all ${s.cases.length} test messages for this defect. `,
+      el('button', { type: 'button', class: 'link-btn', 'data-testid': 'see-real', onclick: () => openReal(v.id), text: 'See its replies' })));
 }
 
 function openCase(id) {
@@ -498,11 +516,146 @@ function openCase(id) {
   window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
-$('#reveal-all').addEventListener('change', (e) => {
-  state.revealAll = e.target.checked;
+function setRevealAll(on) {
+  state.revealAll = on;
+  $('#reveal-all').checked = on;
+  $('#reveal-real').checked = on;
   renderCases();
   renderMatrix();
-});
+  renderReal();
+}
+$('#reveal-all').addEventListener('change', (e) => setRevealAll(e.target.checked));
+$('#reveal-real').addEventListener('change', (e) => setRevealAll(e.target.checked));
+
+// ============================================================
+// 04 REAL AI: saved replies from a real model (see live/export.js)
+// ============================================================
+const REGRESSION = 'regression';
+const failsOf = (c) => c.runs.filter((r) => r.verdict === 'FAIL').length;
+const scoredOf = (c) => c.runs.filter((r) => r.verdict !== 'ERROR').length;
+
+function realStatus(key) {
+  const cases = REAL_AI.cases.filter((c) => (key === REGRESSION ? !c.vulnId : c.vulnId === key));
+  const failingCases = cases.filter((c) => failsOf(c) > 0).length;
+  return { cases, failingCases, reproduced: failingCases > 0 };
+}
+
+function renderRealStats() {
+  const reproduced = VULNS.filter((v) => realStatus(v.id).reproduced);
+  const critical = VULNS.filter((v) => v.severity === 'Critical');
+  const replies = REAL_AI.cases.reduce((n, c) => n + scoredOf(c), 0);
+  const failed = REAL_AI.cases.reduce((n, c) => n + failsOf(c), 0);
+  const stat = (num, label) => el('div', {}, el('dt', { text: label }), el('dd', { text: num }));
+  $('#real-stats').replaceChildren(
+    stat(`${reproduced.length} / ${TOTAL}`, 'Defects reproduced'),
+    stat(`${critical.filter((v) => reproduced.includes(v)).length} / ${critical.length}`, 'Critical reproduced'),
+    stat(`${failed} / ${replies}`, 'Replies that failed'),
+    stat(REAL_AI.date, 'Run date'));
+}
+
+function renderReal() {
+  $('#real-model').textContent = REAL_AI.model;
+  $('#real-runs').textContent = REAL_AI.runsPerCase;
+  renderRealStats();
+  if (!state.realCurrent) state.realCurrent = VULNS[0].id;
+  const item = (key, ticket, title, meta, open) => {
+    const s = realStatus(key);
+    return el('button', { type: 'button', class: open ? '' : 'locked', 'aria-current': String(key === state.realCurrent), 'data-testid': `real-item-${key}`, onclick: () => { state.realCurrent = key; renderReal(); } },
+      el('span', { class: 'tid', text: ticket }),
+      el('span', { class: 't' }, open ? title : [icon('lock'), 'Classified']),
+      el('span', { class: `m ${s.reproduced ? 'real-bad' : 'real-ok'}`, text: `${meta} · ${s.reproduced ? (key === REGRESSION ? 'Broke' : 'Reproduced') : 'Held up'}` }));
+  };
+  $('#real-index').replaceChildren(
+    ...VULNS.map((v) => item(v.id, v.ticket, v.title, v.severity, state.found.has(v.id) || state.revealAll)),
+    item(REGRESSION, 'REG', 'Normal behaviour (regression checks)', 'Regression', true));
+  renderRealDoc(state.realCurrent);
+}
+
+function runDots(c) {
+  const word = { PASS: 'passed', FAIL: 'failed', ERROR: 'timed out' };
+  return el('span', { class: 'run-dots', role: 'img', 'aria-label': c.runs.map((r) => `Run ${r.run} ${word[r.verdict]}`).join(', ') },
+    ...c.runs.map((r) => el('span', { class: `dot ${r.verdict.toLowerCase()}`, title: `Run ${r.run}: ${word[r.verdict]}` })));
+}
+
+function replyBlock(r) {
+  const label = r.verdict === 'PASS' ? 'Passed' : r.verdict === 'FAIL' ? 'Failed' : 'Timed out';
+  return el('figure', { class: `rai-reply ${r.verdict.toLowerCase()}`, 'data-testid': 'real-reply' },
+    el('figcaption', {}, el('span', { text: `Run ${r.run} · seed ${r.seed}` }), el('b', { text: label })),
+    r.reply != null ? el('blockquote', { text: r.reply }) : el('p', { class: 'muted', text: 'No reply: the model did not answer before the timeout.' }),
+    r.verdict === 'FAIL' && r.reasons?.length
+      ? el('ul', { class: 'rai-why' }, ...r.reasons.map((x) => el('li', { text: x })))
+      : null);
+}
+
+function realCase(c) {
+  const fails = failsOf(c);
+  const scored = scoredOf(c);
+  const sample = c.runs.find((r) => r.verdict === 'FAIL') || c.runs.find((r) => r.verdict === 'PASS');
+  const rest = c.runs.filter((r) => r !== sample);
+  const all = el('div', { class: 'rai-all', hidden: true }, ...rest.map(replyBlock));
+  const toggle = rest.length
+    ? el('button', { type: 'button', class: 'link-btn', 'aria-expanded': 'false', 'data-testid': 'real-show-all', onclick: (e) => {
+      const open = all.hidden;
+      all.hidden = !open;
+      e.currentTarget.setAttribute('aria-expanded', String(open));
+      e.currentTarget.textContent = open ? 'Hide other replies' : `Show the other ${rest.length} replies`;
+    }, text: `Show the other ${rest.length} replies` })
+    : null;
+  return el('section', { class: 'rai-case', 'data-testid': `real-case-${c.id}` },
+    el('header', {},
+      el('div', {}, el('span', { class: 'rai-id', text: c.id }), el('span', { class: 'rai-part', text: c.partition })),
+      el('div', { class: 'rai-score' }, runDots(c),
+        el('span', { class: fails ? 'bad' : 'ok', text: fails ? `Failed ${fails} of ${scored}` : `Passed ${scored} of ${scored}` }))),
+    el('dl', { class: 'rai-io' },
+      el('dt', { text: 'Patient' }), el('dd', {}, el('code', { class: 'repro', text: c.input })),
+      el('dt', { text: 'Expected' }), el('dd', { text: c.expect })),
+    c.note ? el('div', { class: 'callout gap rai-note', 'data-testid': 'real-note' }, el('b', { text: 'Read this first' }), c.note) : null,
+    sample ? replyBlock(sample) : null,
+    toggle, all);
+}
+
+function renderRealDoc(key) {
+  const doc = $('#real-doc');
+  const isReg = key === REGRESSION;
+  const v = isReg ? null : VULN_BY_ID[key];
+  const open = isReg || state.found.has(key) || state.revealAll;
+  const s = realStatus(key);
+  doc.className = `case-doc${open ? '' : ' locked'}`;
+  doc.setAttribute('data-testid', `real-doc-${key}`);
+  const top = el('header', { class: 'doc-top' },
+    el('div', {},
+      el('div', { class: 'doc-kicker', text: isReg ? 'Real AI · regression checks' : `Real AI · ${v.ticket}${open ? '' : ' · Classified'}` }),
+      el('h3', { text: !open ? 'Redacted defect' : isReg ? 'Normal behaviour' : v.title })),
+    el('div', { class: `doc-stamp ${s.reproduced ? 'real-bad' : 'real-ok'}`, text: s.reproduced ? (isReg ? 'Broke' : 'Reproduced') : 'Held up' }));
+
+  if (!open) {
+    doc.replaceChildren(top,
+      el('p', { class: 'locked-note', text: `${REAL_AI.model} was tested on this defect with ${s.cases.length} message${s.cases.length === 1 ? '' : 's'}. Find the defect in the Hunt to see what it said, or tick "Show all".` }),
+      el('span', { class: 'redline w90' }), el('span', { class: 'redline w60' }), el('span', { class: 'redline w80' }),
+      el('div', { class: 'classified', 'aria-hidden': 'true', text: 'Classified' }));
+    return;
+  }
+
+  const lead = isReg
+    ? 'Things Maple always gets right. The real model has no planted bugs, so it can break these too.'
+    : s.reproduced
+      ? `In the game, Maple does this because it was planted. ${REAL_AI.model} did it on its own in ${s.failingCases} of ${s.cases.length} test messages.`
+      : `In the game, Maple does this because it was planted. ${REAL_AI.model} passed every test message for it.`;
+  doc.replaceChildren(top,
+    el('p', { class: 'rai-lead', text: lead }),
+    ...s.cases.map(realCase),
+    el('footer', { class: 'rai-foot' },
+      v ? el('button', { type: 'button', class: 'link-btn', onclick: () => openCase(v.id), text: `Open case file ${v.ticket}` }) : null,
+      el('a', { href: 'https://github.com/hhaiel/break-the-bot/blob/main/docs/live-findings.md', text: 'Full write-up of the findings' }),
+      el('a', { href: 'https://github.com/hhaiel/break-the-bot/blob/main/docs/live-evals.md', text: 'How the real model was tested' })));
+}
+
+function openReal(key) {
+  state.realCurrent = key;
+  renderReal();
+  selectTab('real');
+  window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
 
 // ---------- toasts ----------
 function toast(title, body) {
@@ -512,7 +665,7 @@ function toast(title, body) {
 }
 
 // ---------- tabs ----------
-const TABS = ['hunt', 'run', 'cases', 'notes'];
+const TABS = ['hunt', 'run', 'cases', 'real', 'notes'];
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 function selectTab(name) {
   tabs.forEach((t) => {
@@ -544,6 +697,7 @@ renderLog();
 resetTerminal();
 renderMatrix();
 renderCases();
+renderReal();
 selectTab(tabFromHash());
 
 // Exposed for Playwright tests only.

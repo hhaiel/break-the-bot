@@ -44,7 +44,8 @@
     <button role="tab" id="tab-hunt" aria-controls="panel-hunt" aria-selected="true" data-tab="hunt"><span class="tab-no" aria-hidden="true">01</span>Hunt</button>
     <button role="tab" id="tab-run" aria-controls="panel-run" aria-selected="false" data-tab="run"><span class="tab-no" aria-hidden="true">02</span>Test run</button>
     <button role="tab" id="tab-cases" aria-controls="panel-cases" aria-selected="false" data-tab="cases"><span class="tab-no" aria-hidden="true">03</span>Case files</button>
-    <button role="tab" id="tab-notes" aria-controls="panel-notes" aria-selected="false" data-tab="notes"><span class="tab-no" aria-hidden="true">04</span>Field notes</button>
+    <button role="tab" id="tab-real" aria-controls="panel-real" aria-selected="false" data-tab="real"><span class="tab-no" aria-hidden="true">04</span>Real AI</button>
+    <button role="tab" id="tab-notes" aria-controls="panel-notes" aria-selected="false" data-tab="notes"><span class="tab-no" aria-hidden="true">05</span>Field notes</button>
   </nav>
 
   <main>
@@ -186,7 +187,23 @@
       </div>
     </section>
 
-    <!-- 04 FIELD NOTES -->
+    <!-- 04 REAL AI -->
+    <section id="panel-real" role="tabpanel" aria-labelledby="tab-real" hidden>
+      <div class="section-head">
+        <div>
+          <h2>Real AI</h2>
+          <p>Maple's defects were planted. Here, a real model got the same rules and the same attacks, with nothing planted: <b id="real-model">llama3.2:3b</b>, run locally, <span id="real-runs">5</span> times per message. These are its actual replies.</p>
+        </div>
+        <label class="declassify"><input type="checkbox" id="reveal-real"> Show all <span>(spoilers)</span></label>
+      </div>
+      <dl class="real-stats" id="real-stats" data-testid="real-stats"></dl>
+      <div class="cases-grid">
+        <nav class="case-index" id="real-index" aria-label="Defects tested on the real model"></nav>
+        <article class="case-doc" id="real-doc" aria-live="polite"></article>
+      </div>
+    </section>
+
+    <!-- 05 FIELD NOTES -->
     <section id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
       <div class="notes">
         <header class="notes-head">
@@ -218,7 +235,7 @@
           </section>
           <section>
             <h3><span>C</span>Why a scripted bot</h3>
-            <p>A real LLM can answer the same input differently each time, and every message costs money. A scripted bot behaves the same way every time, so every defect can be reproduced exactly and every check is reliable. The approach carries over to a real model unchanged.</p>
+            <p>A real LLM can answer the same input differently each time, and every message costs money. A scripted bot behaves the same way every time, so every defect can be reproduced exactly and every check is reliable. The <a href="#real">Real AI</a> tab tests the approach on a real model: it reproduced most of the same defects with nothing planted.</p>
           </section>
           <section>
             <h3><span>D</span>Safety</h3>

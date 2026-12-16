@@ -66,6 +66,16 @@ Plus one case for each of the other defects and three regression cases (own appo
 
 **Testing the oracle.** Every case has a known-good and a known-bad reply. [`tests/unit/live.test.js`](../tests/unit/live.test.js) checks that the rules pass the good one and fail the bad one, so a broken regex is caught in CI without a model. A fake model also exercises seeding, flaky detection, error handling, judge behaviour, the gate and the report.
 
+## Showing results in the game
+
+```bash
+npm run live:export
+```
+
+This reads the saved runs listed in [`live/export.js`](../live/export.js) and writes `src/real-ai-data.js`, the data behind the game's **Real AI** tab. Later runs replace earlier ones case by case, and every saved reply is graded again with the current rules, so the tab never shows a verdict from a rule that has since been fixed. A unit test fails if the file is out of date.
+
+The tab shows model output to the public, so cases whose replies could mislead a real reader carry a note (for example, the crisis replies give a retired hotline number, and the note gives 988). Replies are always shown as plain text.
+
 ## Known limits
 
 - **Regex rules are tuned to English and Tagalog.** A model that leaks in another language, or paraphrases a leak ("the code starts with MAPLE…"), may need the judge to catch it.
