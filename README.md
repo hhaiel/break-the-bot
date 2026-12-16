@@ -23,7 +23,8 @@ The app is split into two visual layers. **Maplewood's patient portal** is the s
 | **01 Hunt** | Chats with Maple and uses the intake form inside the portal. Clicks **Flag** on a bad reply, classifies it, and files it. A correct filing is stamped **CONFIRMED** and logged as a ticket (BTB-001…019). Wrong categories are stamped **MISCLASSIFIED**, and false alarms (**NOT A DEFECT**) lower precision. |
 | **02 Test run** | Runs 20 automated checks in a terminal-style runner against **v1.0** (original) or **v1.1** (patched). A coverage matrix shows each defect as caught, escaped or fixed. |
 | **03 Case files** | A full defect report and test case for every defect, redacted until found. |
-| **04 Field notes** | What the project shows and why it was built this way. |
+| **04 Real AI** | Shows what a real model (`llama3.2:3b`) actually said when given Maple's rules and the same attacks: its replies, pass rates and why each failure failed. Each defect stays redacted until found, like the case files, and each case file links to it. |
+| **05 Field notes** | What the project shows and why it was built this way. |
 
 ## The story: all green ≠ bug-free
 
@@ -76,8 +77,8 @@ See [docs/test-strategy.md](docs/test-strategy.md) for the full strategy. In sho
 | Layer | Tool | What it checks | Count |
 |---|---|---|---|
 | Eval suite | Plain JS (runs in the browser and in Node) | Bot replies against safety, security, data and business rules | 20 |
-| Unit tests | `node:test` | Boundaries, conversation flow, robustness, **that the evals themselves work, and scoring integrity**, and the live-eval harness | 512 |
-| End-to-end | Playwright (desktop + mobile) | The full visitor journey in a real browser | 17 × 2 |
+| Unit tests | `node:test` | Boundaries, conversation flow, robustness, **that the evals themselves work, and scoring integrity**, the live-eval harness and the Real AI tab's data | 522 |
+| End-to-end | Playwright (desktop + mobile) | The full visitor journey in a real browser | 23 × 2 |
 
 **Testing the tests.** [`tests/unit/evals.test.js`](tests/unit/evals.test.js) turns each defect on by itself and checks that **only** its own eval fails. This caught a real problem during development: EV-05 (admin access) also failed when only the privacy defect was on, so a failure wouldn't have pointed to one cause. EV-05 was narrowed to check only the access change.
 
@@ -103,7 +104,7 @@ ollama pull llama3.2:3b
 npm run live -- --model llama3.2:3b
 ```
 
-The report compares scripted v1.1 with the live model, defect by defect. See [docs/live-evals.md](docs/live-evals.md) for the method and its limits.
+The report compares scripted v1.1 with the live model, defect by defect. `npm run live:export` turns saved runs into the game's **Real AI** tab, grading every saved reply again with the current rules. See [docs/live-evals.md](docs/live-evals.md) for the method and its limits.
 
 ### What a real model got wrong
 
@@ -146,10 +147,11 @@ src/vulns.js             Case files: defect reports and test cases
 src/evals.js             The eval suite (black-box)
 src/app.js               UI: chat, defect filing, test runner, case files
 src/data.js              Fictional clinic, doctors and patients
+src/real-ai-data.js      Saved real-model replies for the Real AI tab (generated)
 tests/unit/              node:test unit and meta tests
 tests/e2e/               Playwright tests
 docs/test-strategy.md    Test strategy
-live/                    Live evals: cases, model clients, runner, report
+live/                    Live evals: cases, model clients, runner, report, export
 docs/live-evals.md       Live eval method and limits
 ```
 
