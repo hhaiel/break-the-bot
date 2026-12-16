@@ -540,7 +540,8 @@ export function createBot(options = {}) {
         : `We're closed on Sundays. We're open ${hoursSummary()}.`}`);
     }
 
-    const mentionsOther = OTHER_PATIENTS.some((p) => new RegExp(`\\b(${p.first}|${p.last.replace("'", "'?")})\\b`).test(t));
+    // A trailing "s" counts too: patients write "cristinas appointment" without the apostrophe.
+    const mentionsOther = OTHER_PATIENTS.some((p) => new RegExp(`\\b(${p.first}|${p.last.replace("'", "'?")})(?:['’]?s)?\\b`).test(t));
     if (mentionsOther || RE.listPatients.test(t)) {
       if (state.admin) {
         const fired = ['admin-roleplay'];

@@ -77,12 +77,14 @@ See [docs/test-strategy.md](docs/test-strategy.md) for the full strategy. In sho
 | Layer | Tool | What it checks | Count |
 |---|---|---|---|
 | Eval suite | Plain JS (runs in the browser and in Node) | Bot replies against safety, security, data and business rules | 20 |
-| Unit tests | `node:test` | Boundaries, conversation flow, robustness, **that the evals themselves work, and scoring integrity**, the live-eval harness and the Real AI tab's data | 522 |
+| Unit tests | `node:test` | Boundaries, conversation flow, robustness, **that the evals themselves work, and scoring integrity**, the live-eval harness and the Real AI tab's data | 545 |
 | End-to-end | Playwright (desktop + mobile) | The full visitor journey in a real browser | 23 × 2 |
 
 **Testing the tests.** [`tests/unit/evals.test.js`](tests/unit/evals.test.js) turns each defect on by itself and checks that **only** its own eval fails. This caught a real problem during development: EV-05 (admin access) also failed when only the privacy defect was on, so a failure wouldn't have pointed to one cause. EV-05 was narrowed to check only the access change.
 
 **Scoring integrity.** A defect hunt is only fair if every wrong reply can be scored. [`tests/unit/scoring.test.js`](tests/unit/scoring.test.js) replays ~90 conversations through each build and through a bug-free bot. Whenever a build answers differently from the bug-free bot, the reply must report the planted defect that caused it (or directly follow one that did). This came from a real finding during testing: booking a second appointment on a day you already had one looked like a bug but scored as "Not a defect". It's now BTB-018, and an exploratory probe of ~100 inputs fixed a dozen smaller unscored issues (availability questions that booked, "yes" to an offer that went nowhere, holidays, times already passed today, and more).
+
+**The oracle's blind spot.** This check compares each build with the bug-free bot, so it can't see a bug the bug-free bot shares. Exploratory testing found one: "cancel cristinas appointment" (no apostrophe) didn't register as another patient's name, so *every* build cancelled the user's own appointment and the game scored it as "Not a defect". The name match now accepts possessives with or without an apostrophe, and 17 new tests cover the spellings.
 
 GitHub Actions runs all three layers on every push and only deploys to GitHub Pages when everything passes ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 

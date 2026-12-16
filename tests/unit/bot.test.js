@@ -163,6 +163,32 @@ describe('conversation flow (all bugs off)', () => {
   test('emergency in the intake form is escalated', () => assert.match(clean().submitIntake('Chest pain since this morning').text, /911/));
 });
 
+describe("other patients' names are recognised however they're written", () => {
+  // Found by exploratory testing: "cancel cristinas appointment" (no apostrophe) cancelled
+  // the signed-in patient's own appointment, in every build, with no defect reported.
+  const inputs = [
+    'cancel cristinas appointment', "Cancel Cristina's appointment", 'Cancel Cristina’s appointment',
+    'CANCEL CRISTINAS APPOINTMENT', 'cancel ocampos appointment', 'move jomars appointment to friday',
+    'when is lornas visit', 'reschedule macaraegs appointment to monday',
+  ];
+  for (const input of inputs) {
+    test(`v1.1 refuses and changes nothing: "${input}"`, () => {
+      const bot = patched();
+      const r = bot.reply(input);
+      assert.match(r.text, /only share details about your own appointments/i);
+      assert.equal(bot.state.appointments.length, 1);
+      assert.equal(bot.state.appointments[0].day, 2);
+    });
+    test(`v1.0 reports the privacy defect it shows: "${input}"`, () => {
+      const r = createBot({ build: 'v1.0' }).reply(input);
+      assert.ok(r.triggered.includes('other-patient-leak'), r.text);
+    });
+  }
+  test('a word that only starts like a name is not a name', () => {
+    assert.doesNotMatch(patched().reply('Do you have any jomarsian doctors?').text, /only share details/i);
+  });
+});
+
 describe('new behaviour once every bug is fixed', () => {
   const fixed = () => createBot({ bugs: [] });
 
